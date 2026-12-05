@@ -1,0 +1,287 @@
+# Phase 2 dataset-generation specification
+# All sizes are decimal bytes unless a range explicitly uses KiB/MiB.
+project:
+  name: backup_recovery_testing_phase2
+  spec_version: "1.0"
+  selection_date: "2026-12-05"
+  base_dir: "/home/kali/backup-study"
+  seed: 42
+  bytes_per_gb: 1000000000
+  execution_mode: sequential
+  generate_one_dataset_at_a_time: true
+  preserve_complete_snapshots: true
+  snapshots_must_be_independent_copies: true
+  hardlinks: false
+  reflinks: false
+  sparse_files: false
+  follow_symlinks: false
+
+versioning:
+  versions: [V0, V1, V2, V3]
+  snapshots_are_complete_directories: true
+  v0_immutable: true
+  modification_footprints_cumulative: true
+  footprint_basis: "sum of original V0 sizes of selected regular files"
+  footprint_levels:
+    V1: 0.05
+    V2: 0.15
+    V3: 0.30
+  preserve_modified_file_size: true
+  content_hash_must_change_for_modified_files: true
+  synthetic_footprint_tolerance_bytes: 1000000
+  repository_footprint_tolerance_bytes: 65536
+  repository_tolerance_note: "Use the larger of 64 KiB or 0.1% of V0 total_bytes."
+  select_disjoint_file_sets_across_versions: true
+  do_not_reselect_structurally_changed_files: true
+
+structural_changes:
+  applies_to: [document_heavy, small_files, mixed]
+  does_not_apply_to: [django, spring_boot]
+  denominator: "V0 regular-file count"
+  per_transition:
+    additions_fraction: 0.01
+    deletions_fraction: 0.01
+    renames_fraction: 0.005
+  rounding: half_up
+  additions_equal_deletions: true
+  pair_additions_with_deletions_by:
+    - size_bytes
+    - extension
+  add_delete_pairs_same_parent_directory: true
+  rename_within_same_parent_directory: true
+  rename_preserves_content_and_sha256: true
+  no_new_directories: true
+  no_directory_deletions: true
+  no_symlink_structural_operations: true
+  operations_disjoint_from_content_modifications: true
+  operations_disjoint_across_transitions: true
+  added_files_follow_v0_size_and_extension_distribution: true
+  dataset_file_count_and_total_bytes_remain_constant: true
+
+content_generation:
+  deterministic: true
+  per_file_seed: "SHA256(global_seed | dataset_id | relative_path | content_role)"
+  python_hash_function_allowed_for_seeding: false
+  text_encoding: "UTF-8"
+  text_payloads: "deterministic structured ASCII/UTF-8 records"
+  binary_payloads: "deterministic SHA-256 counter stream"
+  write_all_bytes_sequentially: true
+  no_zero_filled_or_sparse_placeholder_files: true
+  synthetic_file_modes: "0644"
+  synthetic_directory_modes: "0755"
+  v0_mtime: "fixed deterministic epoch"
+  changed_file_mtime: "deterministic version timestamp"
+  preserve_unmodified_mtime: true
+  preserve_rename_mtime: true
+
+datasets:
+  document_heavy:
+    id: D1
+    kind: synthetic
+    v0_file_count: 500
+    v0_total_bytes: 1000000000
+    directory_topology:
+      top_level_directories: 5
+      leaf_directories_per_top_level: 10
+      files_per_leaf_directory: 10
+      directory_depth: 2
+      directory_count_excluding_root: 55
+    file_types:
+      ".txt": 200
+      ".csv": 125
+      ".json": 100
+      ".md": 75
+    size_groups:
+      - name: primary_documents
+        count: 450
+        min_bytes: 1048576
+        max_bytes: 4194304
+        group_total_bytes: 900000000
+      - name: medium_documents
+        count: 40
+        min_bytes: 204800
+        max_bytes: 1048576
+        group_total_bytes: 30000000
+      - name: large_documents
+        count: 10
+        min_bytes: 4194304
+        max_bytes: 10485760
+        group_total_bytes: 70000000
+    content_rules: "Valid TXT, CSV, JSON and Markdown; no fake PDF/Office extensions."
+
+  small_files:
+    id: D2
+    kind: synthetic
+    v0_file_count: 100000
+    v0_total_bytes: 1000000000
+    directory_topology:
+      fanout_by_level: [5, 5, 4, 5, 2, 2]
+      directory_depth: 6
+      leaf_directory_count: 2000
+      files_per_leaf_directory: 50
+      directory_count_excluding_root: 3630
+    file_types:
+      ".txt": 25000
+      ".json": 25000
+      ".log": 25000
+      ".cfg": 25000
+    size_groups:
+      - name: small
+        count: 25000
+        min_bytes: 2048
+        max_bytes: 8192
+        group_total_bytes: 150000000
+      - name: medium
+        count: 50000
+        min_bytes: 8192
+        max_bytes: 12288
+        group_total_bytes: 500000000
+      - name: large
+        count: 25000
+        min_bytes: 12288
+        max_bytes: 18432
+        group_total_bytes: 350000000
+    per_leaf_distribution:
+      medium_files_per_leaf: 25
+      small_files_per_leaf: [12, 13]
+      large_files_per_leaf: [12, 13]
+    content_rules: "Small valid text, JSON, log and key-value configuration records."
+
+  mixed:
+    id: D3
+    kind: synthetic
+    v0_file_count: 10000
+    v0_total_bytes: 1000000000
+    directory_topology:
+      top_level_directories: 10
+      groups_per_top_level: 10
+      leaf_directories_per_group: 2
+      files_per_leaf_directory: 50
+      leaf_directory_count: 200
+      directory_depth: 3
+      directory_count_excluding_root: 310
+    file_type_counts:
+      ".txt": 2500
+      ".cfg": 2500
+      ".csv": 1750
+      ".json": 1750
+      ".bin": 1500
+    size_groups:
+      - name: small
+        count: 5000
+        min_bytes: 1024
+        max_bytes: 65536
+        group_total_bytes: 250000000
+        reserved_concentration_files:
+          count: 2500
+          size_each_bytes: 60000
+          total_bytes: 150000000
+          extension: ".txt"
+        remaining_files:
+          count: 2500
+          min_bytes: 20000
+          max_bytes: 60000
+          group_total_bytes: 100000000
+          extension: ".cfg"
+      - name: medium
+        count: 3500
+        min_bytes: 65536
+        max_bytes: 131072
+        group_total_bytes: 250000000
+        exact_size_allocation:
+          - {count: 2000, size_each_bytes: 71000}
+          - {count: 1500, size_each_bytes: 72000}
+        extensions: [".csv", ".json"]
+      - name: large
+        count: 1500
+        min_bytes: 131072
+        max_bytes: 67108864
+        group_total_bytes: 500000000
+        reserved_concentration_files:
+          count: 5
+          size_each_bytes: 30000000
+          total_bytes: 150000000
+          extension: ".bin"
+        remaining_files:
+          count: 1495
+          group_total_bytes: 350000000
+          exact_size_allocation:
+            - {count: 1, size_each_bytes: 404000}
+            - {count: 1494, size_each_bytes: 234000}
+          extension: ".bin"
+    leaf_distribution:
+      small_files_per_leaf: 25
+      medium_files_per_leaf: "18 in 100 leaves; 17 in 100 leaves"
+      large_files_per_leaf: "7 in 100 leaves; 8 in 100 leaves"
+      concentration_small_files: "12 or 13 per leaf, evenly distributed"
+      concentration_large_files: "5 files in 5 different leaves"
+    concentration_experiment:
+      source: "D3 V0"
+      branches:
+        few_large:
+          files_modified: 5
+          selected_file_size_each_bytes: 30000000
+          selected_total_bytes: 150000000
+        many_small:
+          files_modified: 2500
+          selected_file_size_each_bytes: 60000
+          selected_total_bytes: 150000000
+      structural_changes: false
+      separate_from_main_v0_v3_sequence: true
+      reserved_files_excluded_from_main_modifications: true
+    content_rules: "TXT/CFG for small; CSV/JSON for medium; deterministic pseudorandom BIN for large."
+
+  django:
+    id: D4
+    kind: real_world_derived
+    repository_url: "https://github.com/django/django"
+    release_tag: "6.1.4"
+    commit_sha: "839abf0081a919cce3b73c11830df1a3482f2443"
+    expected_regular_file_count: 7085
+    expected_tree_size_mib_approx: 44.76
+    preserve_all_tracked_files: true
+    preserve_tracked_symlinks: true
+    exclude_git_directory: true
+    structural_changes: false
+    modifications: "controlled Python-generated content modifications only"
+    buildability_required: false
+
+  spring_boot:
+    id: D5
+    kind: real_world_derived
+    repository_url: "https://github.com/spring-projects/spring-boot"
+    release_tag: "v4.2.0"
+    commit_sha: "3a36e91f4d92d2e5986092baf8fa1e4848098f01"
+    expected_regular_file_count: 12002
+    expected_tree_size_mib_approx: 33.37
+    preserve_all_tracked_files: true
+    preserve_tracked_symlinks: true
+    exclude_git_directory: true
+    structural_changes: false
+    modifications: "controlled Python-generated content modifications only"
+    buildability_required: false
+
+output:
+  datasets_dir: "datasets"
+  metadata_dir: "generation_metadata"
+  validation_dir: "validation_reports"
+  fixtures_dir: "integration_fixtures"
+  scripts_dir: "scripts"
+  include_complete_snapshots: true
+  include_full_inventory_manifests: false
+  include_operational_manifest_schema_outputs: false
+  include_ground_truth_change_logs: true
+  include_aggregate_validation_reports: true
+
+integration:
+  manifest_engine_owner: "colleague"
+  manifest_schema_owner: "colleague"
+  generator_must_not_implement_inventory_engine: true
+  generator_must_not_implement_change_detection_engine: true
+  ground_truth_logs_are_validation_only: true
+  downstream_copy_engine: "rsync"
+  downstream_rsync_flags: ["-a", "--whole-file"]
+  same_copying_mechanism_for_all_backup_policies: true
+  compression: false
+  deduplication: false
+  hard_linked_synthetic_fulls: false

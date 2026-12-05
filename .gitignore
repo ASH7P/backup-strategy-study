@@ -1,0 +1,23 @@
+# Generated data never goes into git (it lives under DATA_ROOT on the VM)
+datasets/
+generation_metadata/
+validation_reports/
+integration_fixtures/
+work/
+results/
+logs/
+*.log
+
+# Python
+__pycache__/
+*.pyc
+.venv/
+venv/
+.pytest_cache/
+
+# Local
+.DS_Store
+.claude/settings.local.json
+
+# SSH keys
+*.pem
