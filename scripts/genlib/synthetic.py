@@ -53,9 +53,10 @@ def build_classes(cfg, key, ds_id):
         rows = {g["name"]: g["count"] for g in ds["size_groups"]}
         table, ideal = jittered_table(rng("ext_table"), rows, ds["file_types"], EXT_JITTER)
         tables["group_by_extension"] = {"table": table, "ideal": ideal, "jitter_fraction": EXT_JITTER}
+        mins = {g["min_bytes"] for g in ds["size_groups"]}
         for g in ds["size_groups"]:
             sizes = allocate_sizes(rng(f"sizes:{g['name']}"), g["count"], g["min_bytes"], g["max_bytes"],
-                                   g["group_total_bytes"], f"{key}/{g['name']}")
+                                   g["group_total_bytes"], f"{key}/{g['name']}", exclusive_max=g["max_bytes"] in mins)
             exts = [e for e, n in table[g["name"]].items() for _ in range(n)]
             rng(f"exts:{g['name']}").shuffle(exts)
             classes.append(_cls(g["name"], g["name"], list(zip(sizes, exts))))

@@ -176,8 +176,10 @@ def check_synthetic_v0(cfg, key, scan, info, root, r):
         sizes = [files[p]["size"] for p in members]
         r.check(f"v0.group.{g['name']}.count", len(members) == g["count"], len(members))
         r.check(f"v0.group.{g['name']}.bytes", sum(sizes) == g["group_total_bytes"], sum(sizes))
-        r.check(f"v0.group.{g['name']}.range", all(g["min_bytes"] <= s <= g["max_bytes"] for s in sizes),
-                [min(sizes, default=None), max(sizes, default=None)])
+        shared_max = simple and any(o["min_bytes"] == g["max_bytes"] for o in ds["size_groups"])
+        r.check(f"v0.group.{g['name']}.range",
+                all(g["min_bytes"] <= s <= g["max_bytes"] and not (shared_max and s == g["max_bytes"]) for s in sizes),
+                [min(sizes, default=None), max(sizes, default=None), "max exclusive" if shared_max else "max inclusive"])
         if not simple:
             res, rem = g.get("reserved_concentration_files"), g.get("remaining_files")
             if res:

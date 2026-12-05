@@ -1,7 +1,7 @@
 from .common import StopCondition
 
 
-def allocate_sizes(rng, n, lo, hi, total, label):
+def allocate_sizes(rng, n, lo, hi, total, label, exclusive_max=False):
     if n == 0:
         if total:
             raise StopCondition(f"{label}: zero files cannot hold {total} bytes")
@@ -36,7 +36,23 @@ def allocate_sizes(rng, n, lo, hi, total, label):
             break
     if diff:
         raise StopCondition(f"{label}: calibration could not reach the exact byte budget")
+    if exclusive_max:
+        _move_off_max(rng, sizes, hi, label)
     return sizes
+
+
+def _move_off_max(rng, sizes, hi, label):
+    donors = [i for i, s in enumerate(sizes) if s <= hi - 2]
+    rng.shuffle(donors)
+    for i, s in enumerate(sizes):
+        if s != hi:
+            continue
+        while donors and sizes[donors[-1]] > hi - 2:
+            donors.pop()
+        if not donors:
+            raise StopCondition(f"{label}: cannot keep sizes below the shared boundary {hi}")
+        sizes[i] -= 1
+        sizes[donors[-1]] += 1
 
 
 def jittered_table(rng, rows, cols, eps):
