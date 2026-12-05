@@ -54,6 +54,26 @@ Add new entries at the end of the relevant section: date, decision, reason.
 - **Fixture labels.** `added`, `deleted`, `modified`, `renamed`, `metadata_only`,
   `unchanged`; format in `scripts/FIXTURE_SCHEMA.md`.
 
+## Engine
+
+- **2026-12-06 — Manifests are written to a `--manifests DIR` argument of `engine.backup`**
+  (`work/manifests/<strategy>/<dataset>/gen<k>.json`); `meta.json` records the path of the
+  generation's own manifest, so `engine.recovery` keeps the CLI in the engine brief and finds
+  the manifest it needs for the final directory-mtime pass.
+- **2026-12-06 — A rename is a deleted file and an added file sharing a SHA-256 that occurs
+  exactly once in each of the two manifests.** Size, mode and mtime are not required to match.
+  It is a label only; the destination is copied in full.
+- **2026-12-06 — A path whose type changes (e.g. file to directory) is a deletion of the old
+  type plus an addition of the new one.** The generated datasets contain no such case; the
+  engine's own test fixture covers it.
+- **2026-12-06 — Every backup of every strategy computes SHA-256 for all regular files,**
+  including Full generations 1–3, so the scan step is identical across strategies. It is
+  timed in `scan_seconds`, separately from `transfer_seconds`; both are part of T_b in J(s).
+- **2026-12-06 — The manifest includes the scanned root as entry `"."`.** In every dataset
+  snapshot and both fixture versions the root is mode 0755 with mtime 2026-12-05T00:00:00Z
+  and never changes. `expected_changes.json` does not list the root, so comparisons against
+  it skip `"."`. The verifier compares root attributes as well.
+
 ## Status
 
 - **2026-12-06 — All five datasets generated, validated (0 failures, 0 warnings) and
