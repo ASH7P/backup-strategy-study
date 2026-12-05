@@ -194,6 +194,8 @@ def generate_dataset(cfg, key, layout, config_path, discard_incomplete=False):
     if not report.passed:
         raise StopCondition(f"{key}: validation failed ({len(rep['failed'])} checks); build kept at {build}. "
                             f"Report: {layout.validation / (name + '.json')}")
+    os.chmod(build, 0o755)
+    os.utime(build, ns=(t0, t0))
     os.rename(build, final)
     os.rename(meta_build, meta_final)
     info["run"]["total_seconds"] = round(time.time() - started, 2)
