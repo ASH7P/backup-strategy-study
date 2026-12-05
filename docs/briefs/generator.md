@@ -9,7 +9,7 @@ handoff ever disagree, the handoff wins — stop and report the conflict.
 ## Where things go
 - Code: `scripts/generate.py`, `scripts/validate.py`, `scripts/requirements.txt`
   (plus helper modules under `scripts/` if needed). Branch: `gen/<topic>`.
-- Output: under DATA_ROOT `/home/kali/backup-study` on the VM, using the handoff §11
+- Output: under DATA_ROOT `/home/azureuser/backup-study` on the VM, using the handoff §11
   layout (`datasets/`, `generation_metadata/`, `validation_reports/`,
   `integration_fixtures/`). Read the root from `config.yaml` (`project.base_dir`);
   never hard-code it elsewhere.

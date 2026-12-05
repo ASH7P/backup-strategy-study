@@ -4,7 +4,7 @@ project:
   name: backup_recovery_testing_phase2
   spec_version: "1.0"
   selection_date: "2026-12-05"
-  base_dir: "/home/kali/backup-study"
+  base_dir: "/home/azureuser/backup-study"
   seed: 42
   bytes_per_gb: 1000000000
   execution_mode: sequential

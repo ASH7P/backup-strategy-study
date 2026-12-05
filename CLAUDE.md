@@ -50,7 +50,8 @@ make detection decisions (tests may compare against them afterwards).
   `ssh kali-vm` (2 vCPU, 8 GB RAM, 30 GB disk, ~27 GB free at start).
 - Code clones on the VM — one per role, so branches never collide:
   generator → `~/code/gen`, engine → `~/code/engine`.
-- DATA_ROOT on the VM = `/home/kali/backup-study` (`project.base_dir` in config.yaml).
+- DATA_ROOT on the VM = `/home/azureuser/backup-study` (`project.base_dir` in config.yaml).
+  The VM user is `azureuser`; where the handoff .docx says `/home/kali`, read `/home/azureuser`.
   All generated data, work directories and results live there, not in the code clones.
 - Deploy loop: commit + push → `ssh kali-vm 'cd ~/code/<role> && git fetch && git checkout <branch> && git pull --ff-only'` → run over ssh.
 - Python 3 (record `python3 --version`); prefer the standard library; pin any dependency
@@ -61,11 +62,11 @@ make detection decisions (tests may compare against them afterwards).
 ### Heavy jobs: one at a time
 Anything that writes > ~100 MB or runs > a few minutes is a heavy job. Run it:
 - under the shared lock, so generator and engine never compete for the disk:
-  `flock -n /home/kali/backup-study/.heavy.lock <command>` (if it fails, another heavy job
+  `flock -n /home/azureuser/backup-study/.heavy.lock <command>` (if it fails, another heavy job
   is running — wait, don't bypass);
 - inside tmux, logging to a file, then poll the log:
-  `ssh kali-vm 'tmux new -d -s <name> "cd ~/code/<role> && flock -n /home/kali/backup-study/.heavy.lock python3 ... > /home/kali/backup-study/logs/<name>.log 2>&1"'`
-- after a disk check: `ssh kali-vm 'df -h /home/kali'`; keep ≥ 5 GB free after the job.
+  `ssh kali-vm 'tmux new -d -s <name> "cd ~/code/<role> && flock -n /home/azureuser/backup-study/.heavy.lock python3 ... > /home/azureuser/backup-study/logs/<name>.log 2>&1"'`
+- after a disk check: `ssh kali-vm 'df -h /home/azureuser'`; keep ≥ 5 GB free after the job.
 Small fixture tests do not need the lock.
 
 ### Never

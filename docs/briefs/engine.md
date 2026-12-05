@@ -80,7 +80,7 @@ Do not overwrite an existing generation silently.
    permission-only change. All 12 checks must pass: 3 strategies × gens 0–3, restore then
    hash-compare against the fixture version.
 2. **Data team fixture** when available:
-   `/home/kali/backup-study/integration_fixtures/manifest_change_detection_edge_cases/`
+   `/home/azureuser/backup-study/integration_fixtures/manifest_change_detection_edge_cases/`
    — `detect.py` on V0→V1 must match `expected_changes.json`
    (schema in `scripts/FIXTURE_SCHEMA.md`).
 3. Then one real run on `document_heavy` (heavy job: lock + tmux + disk check) before
