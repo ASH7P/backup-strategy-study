@@ -75,6 +75,7 @@ def restore(strategy, repo, gen, target):
                     key=lambda p: (-_depth(p), p)):
         mt = entries[p]["mtime_ns"]
         os.utime(target if p == "." else os.path.join(target, p), ns=(mt, mt))
+    os.sync()
     transfer_seconds = time.perf_counter() - t1
 
     return {

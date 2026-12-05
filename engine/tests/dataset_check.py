@@ -40,12 +40,19 @@ def compare_trees(restored, original):
             "differ": differ[:20], "ok": not (missing or extra or differ)}
 
 
-def run(data_root, dataset, strategies):
+def remove(path):
+    if os.path.lexists(path):
+        shutil.rmtree(path)
+        log(step="removed", path=path)
+
+
+def run(data_root, dataset, strategies, cleanup=False):
     src = os.path.join(data_root, "datasets", dataset)
     work = os.path.join(data_root, "work")
     live = os.path.join(work, "live", dataset)
     failures = 0
     for s in strategies:
+        before = failures
         repo = os.path.join(work, "repo", s, dataset)
         state = os.path.join(work, "state", s, dataset)
         manifests = os.path.join(work, "manifests", s, dataset)
@@ -78,17 +85,25 @@ def run(data_root, dataset, strategies):
                     ok=ok, summary=res["summary"], expected=len(exp),
                     only_engine=sorted(map(str, got - exp))[:20],
                     only_log=sorted(map(str, exp - got))[:20])
-    log(step="done", failures=failures)
+        if cleanup and failures == before:
+            for p in (repo, state, manifests, os.path.join(work, "restore", s, dataset)):
+                remove(p)
+    if cleanup and failures == 0:
+        remove(live)
+    log(step="done", dataset=dataset, failures=failures)
     return failures
 
 
 def main(argv=None):
     p = argparse.ArgumentParser(prog="python3 -m engine.tests.dataset_check")
     p.add_argument("--data-root", default="/home/azureuser/backup-study")
-    p.add_argument("--dataset", required=True)
+    p.add_argument("--dataset", required=True, nargs="+")
     p.add_argument("--strategies", nargs="+", default=list(STRATEGIES), choices=STRATEGIES)
+    p.add_argument("--cleanup", action="store_true",
+                   help="remove a strategy's work data once it passes, and the live copy once all pass")
     a = p.parse_args(argv)
-    return 1 if run(a.data_root, a.dataset, a.strategies) else 0
+    failures = sum(run(a.data_root, d, a.strategies, a.cleanup) for d in a.dataset)
+    return 1 if failures else 0
 
 
 if __name__ == "__main__":

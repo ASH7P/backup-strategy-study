@@ -88,6 +88,7 @@ def backup(strategy, source, repo, state_dir, manifests_dir, gen):
     t1 = time.perf_counter()
     rsync.write_list(result["copy"], list_path)
     rsync.run(rsync.BACKUP_FLAGS, list_path, source, data_dir)
+    os.sync()
     transfer_seconds = time.perf_counter() - t1
 
     entries = current["entries"]
