@@ -41,7 +41,7 @@ def _sentence(rng):
 def filler(rng, n):
     if n <= 0:
         return ""
-    parts, length = [], 0
+    parts, length = [], -1
     while length < n:
         w = rng.choice(WORDS)
         parts.append(w)
