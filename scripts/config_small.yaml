@@ -159,7 +159,7 @@ datasets:
     kind: real_world_derived
     repository_url: "local-test:django"
     release_tag: "1.0.0"
-    commit_sha: "0000000000000000000000000000000000000000"
+    commit_sha: "ae05f95f5512b5853a51ca2d9d0f15b7a9a354c8"
     expected_regular_file_count: 46
     expected_tree_size_mib_approx: 0.07
     structural_changes: false
@@ -169,7 +169,7 @@ datasets:
     kind: real_world_derived
     repository_url: "local-test:spring_boot"
     release_tag: "v1.0.0"
-    commit_sha: "0000000000000000000000000000000000000000"
+    commit_sha: "e6a303abd0117ad322b7cc396f23052d8a340997"
     expected_regular_file_count: 46
     expected_tree_size_mib_approx: 0.07
     structural_changes: false
