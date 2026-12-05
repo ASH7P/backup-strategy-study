@@ -1,0 +1,63 @@
+# Decision log
+
+Decisions taken after the handoff documents were written. They clarify or extend those
+documents; they do not change file counts, budgets, percentages or pinned commits.
+Add new entries at the end of the relevant section: date, decision, reason.
+
+## Environment
+
+- **2026-12-05 — DATA_ROOT is `/home/azureuser/backup-study`.** The VM user is `azureuser`;
+  `/home/kali` does not exist and could not be created without root. Wherever the handoff
+  says `/home/kali`, read `/home/azureuser`.
+- **2026-12-05 — `config.yaml` lives at the repository root.** A copy is placed in DATA_ROOT
+  when data is generated.
+- **2026-12-05 — Python dependencies are installed in per-role virtual environments**
+  (e.g. `~/code/gen/.venv`). `python3-venv` and `python3-pip` were installed once with sudo
+  for this purpose; no further sudo use beyond `drop_caches.sh`.
+- **2026-12-06 — `/usr/local/bin/drop_caches.sh` is installed** (root-owned: `sync`, then
+  `echo 3 > /proc/sys/vm/drop_caches`) and tested.
+- **2026-12-06 — The VM OS disk was resized from 30 GB (P4) to 64 GB Premium SSD (P6)** before
+  any timed run, because the datasets left only 11 GB free.
+  Do not change the disk size or type once timed runs start: the tier sets the baseline
+  IOPS/throughput. P6 also has credit-based bursting (up to 3,500 IOPS / 170 MB/s), so long
+  sustained runs can slow down when credits run out; the runner should repeat runs and
+  record this.
+- **2026-12-06 — `scratch/` under DATA_ROOT belongs to the generator** (small-scale tests,
+  reproducibility copies). Its contents are disposable, except `scratch/repo_sources/`, which
+  the validator needs for the Git cross-check of the repository datasets.
+
+## Dataset generation
+
+- **Timestamps.** V0 mtime = `project.selection_date` at 00:00 UTC; Vk = V0 + k days;
+  the D3 concentration branches = V0 + 10 days. Exact values are in each
+  `generation_metadata/<dataset>/generation_info.json` (`mtime_ns`).
+- **Directory mtimes.** A directory takes the version timestamp when an entry inside it is
+  added, deleted or renamed in that transition; otherwise it keeps its previous mtime.
+  Content changes to a file do not change its directory's mtime. The container directories
+  `datasets/<name>/` and `datasets/mixed/concentration/` carry the V0 timestamp.
+- **Extensions across size groups.** Each size group receives extensions in proportion to
+  the extension counts, with seeded random jitter of up to ±5% per cell (at least ±1);
+  row and column totals are exact. Actual tables: `generation_info.json` → `tables`.
+- **Shared size boundaries.** When one group's maximum equals another group's minimum
+  (e.g. 8,192 and 12,288 bytes in small_files), that exact size belongs to the upper group.
+- **Repository modifications.** Zero-byte files and symlinks are never selected (their
+  content cannot change at the same size). A modification rewrites a region of the file in
+  place, keeping its size.
+- **Metadata names.** `generation_metadata/` and `validation_reports/` use the dataset folder
+  names: `document_heavy`, `small_files`, `mixed`, `django_6_1_4`, `spring_boot_4_2_0`.
+  The IDs D1–D5 are recorded inside the files.
+- **2026-12-06 — Footprints are approximate.** Every cumulative footprint is within the spec
+  tolerance, but not centred on the target (e.g. spring_boot V1 = 4.83%, document_heavy
+  V1 = 4.95%). The datasets are kept as generated. Analysis must use
+  `footprint_actual_cumulative_bytes` from `generation_metadata/<dataset>/changes/*.json`
+  and describe the levels as approximately 5%, 15% and 30%.
+- **Fixture labels.** `added`, `deleted`, `modified`, `renamed`, `metadata_only`,
+  `unchanged`; format in `scripts/FIXTURE_SCHEMA.md`.
+
+## Status
+
+- **2026-12-06 — All five datasets generated, validated (0 failures, 0 warnings) and
+  reproduced with zero differences (handoff §12.5).** They are frozen inputs from here on.
+- **2026-12-06 — The generator's implementation report (handoff §15 step 13) is deferred**
+  until the whole system is finished; its inputs are in `generation_metadata/`,
+  `validation_reports/` and `logs/`.
