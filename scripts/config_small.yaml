@@ -1,0 +1,181 @@
+# Reduced-size test configuration: same structure as config.yaml, a few MB in total.
+# Not a research configuration; output goes under <base_dir>/scratch/small.
+project:
+  name: backup_recovery_testing_phase2_small
+  spec_version: "1.0-small"
+  selection_date: "2026-12-05"
+  seed: 42
+  bytes_per_gb: 1000000000
+  execution_mode: sequential
+  generate_one_dataset_at_a_time: true
+  preserve_complete_snapshots: true
+  snapshots_must_be_independent_copies: true
+  hardlinks: false
+  reflinks: false
+  sparse_files: false
+  follow_symlinks: false
+
+versioning:
+  versions: [V0, V1, V2, V3]
+  snapshots_are_complete_directories: true
+  v0_immutable: true
+  modification_footprints_cumulative: true
+  footprint_basis: "sum of original V0 sizes of selected regular files"
+  footprint_levels:
+    V1: 0.05
+    V2: 0.15
+    V3: 0.30
+  preserve_modified_file_size: true
+  content_hash_must_change_for_modified_files: true
+  synthetic_footprint_tolerance_bytes: 20000
+  repository_footprint_tolerance_bytes: 1024
+  select_disjoint_file_sets_across_versions: true
+  do_not_reselect_structurally_changed_files: true
+
+structural_changes:
+  applies_to: [document_heavy, small_files, mixed]
+  does_not_apply_to: [django, spring_boot]
+  denominator: "V0 regular-file count"
+  per_transition:
+    additions_fraction: 0.01
+    deletions_fraction: 0.01
+    renames_fraction: 0.005
+  rounding: half_up
+  additions_equal_deletions: true
+
+datasets:
+  document_heavy:
+    id: D1
+    kind: synthetic
+    v0_file_count: 100
+    v0_total_bytes: 2000000
+    directory_topology:
+      top_level_directories: 2
+      leaf_directories_per_top_level: 5
+      files_per_leaf_directory: 10
+      directory_depth: 2
+      directory_count_excluding_root: 12
+    file_types:
+      ".txt": 40
+      ".csv": 25
+      ".json": 20
+      ".md": 15
+    size_groups:
+      - {name: primary_documents, count: 90, min_bytes: 10000, max_bytes: 40000, group_total_bytes: 1800000}
+      - {name: medium_documents, count: 8, min_bytes: 2000, max_bytes: 10000, group_total_bytes: 60000}
+      - {name: large_documents, count: 2, min_bytes: 40000, max_bytes: 100000, group_total_bytes: 140000}
+
+  small_files:
+    id: D2
+    kind: synthetic
+    v0_file_count: 120
+    v0_total_bytes: 1200000
+    directory_topology:
+      fanout_by_level: [2, 3, 2]
+      directory_depth: 3
+      leaf_directory_count: 12
+      files_per_leaf_directory: 10
+      directory_count_excluding_root: 20
+    file_types:
+      ".txt": 30
+      ".json": 30
+      ".log": 30
+      ".cfg": 30
+    size_groups:
+      - {name: small, count: 30, min_bytes: 2048, max_bytes: 8192, group_total_bytes: 180000}
+      - {name: medium, count: 60, min_bytes: 8192, max_bytes: 12288, group_total_bytes: 600000}
+      - {name: large, count: 30, min_bytes: 12288, max_bytes: 18432, group_total_bytes: 420000}
+    per_leaf_distribution:
+      medium_files_per_leaf: 5
+      small_files_per_leaf: [2, 3]
+      large_files_per_leaf: [2, 3]
+
+  mixed:
+    id: D3
+    kind: synthetic
+    v0_file_count: 100
+    v0_total_bytes: 2000000
+    directory_topology:
+      top_level_directories: 5
+      groups_per_top_level: 1
+      leaf_directories_per_group: 2
+      files_per_leaf_directory: 10
+      leaf_directory_count: 10
+      directory_depth: 3
+      directory_count_excluding_root: 20
+    file_type_counts:
+      ".txt": 25
+      ".cfg": 25
+      ".csv": 18
+      ".json": 17
+      ".bin": 15
+    size_groups:
+      - name: small
+        count: 50
+        min_bytes: 1024
+        max_bytes: 16384
+        group_total_bytes: 500000
+        reserved_concentration_files: {count: 25, size_each_bytes: 12000, total_bytes: 300000, extension: ".txt"}
+        remaining_files: {count: 25, min_bytes: 4000, max_bytes: 12000, group_total_bytes: 200000, extension: ".cfg"}
+      - name: medium
+        count: 35
+        min_bytes: 16384
+        max_bytes: 32768
+        group_total_bytes: 750000
+        exact_size_allocation:
+          - {count: 20, size_each_bytes: 21000}
+          - {count: 15, size_each_bytes: 22000}
+        extensions: [".csv", ".json"]
+      - name: large
+        count: 15
+        min_bytes: 32768
+        max_bytes: 67108864
+        group_total_bytes: 750000
+        reserved_concentration_files: {count: 2, size_each_bytes: 150000, total_bytes: 300000, extension: ".bin"}
+        remaining_files:
+          count: 13
+          group_total_bytes: 450000
+          exact_size_allocation:
+            - {count: 1, size_each_bytes: 42000}
+            - {count: 12, size_each_bytes: 34000}
+          extension: ".bin"
+    leaf_distribution:
+      small_files_per_leaf: 5
+      medium_files_per_leaf: "4 in 5 leaves; 3 in 5 leaves"
+      large_files_per_leaf: "2 in 5 leaves; 1 in 5 leaves"
+      concentration_small_files: "2 or 3 per leaf, evenly distributed"
+      concentration_large_files: "2 files in 2 different leaves"
+    concentration_experiment:
+      source: "D3 V0"
+      branches:
+        few_large: {files_modified: 2, selected_file_size_each_bytes: 150000, selected_total_bytes: 300000}
+        many_small: {files_modified: 25, selected_file_size_each_bytes: 12000, selected_total_bytes: 300000}
+      structural_changes: false
+      separate_from_main_v0_v3_sequence: true
+      reserved_files_excluded_from_main_modifications: true
+
+  django:
+    id: D4
+    kind: real_world_derived
+    repository_url: "local-test:django"
+    release_tag: "1.0.0"
+    commit_sha: "ae05f95f5512b5853a51ca2d9d0f15b7a9a354c8"
+    expected_regular_file_count: 46
+    expected_tree_size_mib_approx: 0.07
+    structural_changes: false
+
+  spring_boot:
+    id: D5
+    kind: real_world_derived
+    repository_url: "local-test:spring_boot"
+    release_tag: "v1.0.0"
+    commit_sha: "e6a303abd0117ad322b7cc396f23052d8a340997"
+    expected_regular_file_count: 46
+    expected_tree_size_mib_approx: 0.07
+    structural_changes: false
+
+output:
+  datasets_dir: "datasets"
+  metadata_dir: "generation_metadata"
+  validation_dir: "validation_reports"
+  fixtures_dir: "integration_fixtures"
