@@ -83,6 +83,10 @@ Add new entries at the end of the relevant section: date, decision, reason.
   starting with `#` or `;`), never list the root `.` (it expands to all top-level entries), and
   paths containing a newline are refused.
 
+- **2026-12-06 — Backup and restore call `sync` before stopping `transfer_seconds`,** so the
+  timed transfer includes writing the data to disk, not only copying it into the page cache
+  (a 1 GB Full gen 0 took 6.5 s versus 0.6 s for the same copy right after, without it).
+
 ## Status
 
 - **2026-12-06 — All five datasets generated, validated (0 failures, 0 warnings) and
