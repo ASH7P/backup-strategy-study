@@ -74,6 +74,15 @@ Add new entries at the end of the relevant section: date, decision, reason.
   and never changes. `expected_changes.json` does not list the root, so comparisons against
   it skip `"."`. The verifier compares root attributes as well.
 
+- **2026-12-06 — Restores copy with `rsync -a --whole-file -I --files-from=LIST`,** identical
+  for all strategies; backups keep `rsync -a --whole-file --files-from=LIST`. Without `-I`
+  rsync's size+mtime quick check can skip a file whose content differs from the one already
+  restored by an earlier generation (reproduced on the VM). A Full restore writes into an empty
+  directory, so `-I` has no effect there.
+- **2026-12-06 — rsync file lists write every path as `./<path>`** (rsync ignores list lines
+  starting with `#` or `;`), never list the root `.` (it expands to all top-level entries), and
+  paths containing a newline are refused.
+
 ## Status
 
 - **2026-12-06 — All five datasets generated, validated (0 failures, 0 warnings) and
