@@ -24,7 +24,7 @@ def snapshot(root):
             rec = {"mode": st.st_mode, "mtime_ns": st.st_mtime_ns}
             if stat.S_ISREG(st.st_mode):
                 with open(full, "rb") as f:
-                    rec["sha256"] = hashlib.sha256(f.read()).hexdigest()
+                    rec["sha256"] = hashlib.file_digest(f, "sha256").hexdigest()
                 rec["size"] = st.st_size
             elif stat.S_ISLNK(st.st_mode):
                 rec["target"] = os.readlink(full)
