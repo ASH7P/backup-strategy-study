@@ -15,6 +15,8 @@ Authoritative documents (read the ones your brief points to before coding):
   not write report prose)
 - `docs/briefs/generator.md` — brief for the generator session
 - `docs/briefs/engine.md` — brief for the engine session
+- `docs/decisions.md` — decisions taken after the documents above; **every session reads it**
+  before coding; entries are added only after the team agrees a decision
 .docx files: convert to read them, e.g. `pandoc "docs/<file>.docx" -t gfm`.
 
 **Do not invent or silently change research decisions** (file counts, sizes,
@@ -27,7 +29,7 @@ your role's scope. Reading other areas is fine; writing to them is not.
 
 | Role | Code it owns | Data it may write (under DATA_ROOT) | Brief |
 |---|---|---|---|
-| generator | `scripts/` | `datasets/`, `generation_metadata/`, `integration_fixtures/`, `validation_reports/` | `docs/briefs/generator.md` |
+| generator | `scripts/` | `datasets/`, `generation_metadata/`, `integration_fixtures/`, `validation_reports/`, `scratch/` | `docs/briefs/generator.md` |
 | engine | `engine/` | `work/` (live, state, manifests, repo, restore) | `docs/briefs/engine.md` |
 | (unassigned) | `verify/`, `runner/`, `analysis/` | `results/` | not started — do not create these unless told |
 
