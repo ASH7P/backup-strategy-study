@@ -339,3 +339,156 @@ def order_effect(rel, out_dir, n):
     _title(fig, n, "Strategy-order effect (box = IQR, whiskers = 1.5 IQR, dots = beyond)")
     fig.tight_layout(rect=(0, 0, 1, 0.92))
     _save(fig, out_dir, f"fig{n:02d}_order_effect")
+
+
+TIE, NONE = "#9c9c9c", "#ffffff"
+SHORT = {"full": "F", "incremental": "I", "differential": "D"}
+
+
+def _winner_color(w):
+    if w == "none":
+        return NONE
+    if "=" in w:
+        return TIE
+    return COLORS[w]
+
+
+def j_scores(point, winners, info, stat, out_dir, n):
+    p = point[point["statistic"] == stat]
+    wn = winners[winners["statistic"] == stat].set_index(["dataset", "scenario"])
+    scenarios = list(dict.fromkeys(p["scenario"]))
+    fig, axes = _panels(len(DATASETS), height=3.8)
+    w = 0.26
+    for ax, d in zip(axes, DATASETS):
+        for i, sc in enumerate(scenarios):
+            x = p[(p["dataset"] == d) & (p["scenario"] == sc)].set_index("strategy")
+            row = wn.loc[(d, sc)]
+            for k, s in enumerate(STRATEGIES):
+                pos = i + (k - 1) * w
+                el = bool(x.loc[s, "eligible"])
+                ax.bar(pos, x.loc[s, "J"], w, color=COLORS[s] if el else "white", edgecolor=COLORS[s] if not el else "white",
+                       hatch=None if el else "////", linewidth=0.6)
+                if s in row["winner"].split("="):
+                    ax.annotate(f"★\n{row['winner_freq']:.0%}", (pos, x.loc[s, "J"]), xytext=(0, 1),
+                                textcoords="offset points", ha="center", va="bottom", fontsize=6.5, color=INK)
+        ax.axhline(1.0, color=COLORS["full"], lw=0.8, ls="--")
+        ax.set_xticks(range(len(scenarios)), [s.replace("-", "-\n") for s in scenarios], fontsize=7)
+        ax.set_ylim(0, 1.25)
+        ax.set_title(_label(info, d))
+        ax.grid(axis="x", visible=False)
+    axes[0].set_ylabel(f"J(s), {stat} over repetitions")
+    handles = [Patch(facecolor=COLORS[s], label=s) for s in STRATEGIES]
+    handles += [Line2D([], [], lw=0, label="★ winner, % = bootstrap winner frequency (2,000 resamples)")]
+    fig.legend(handles=handles, loc="lower center", ncol=len(handles), bbox_to_anchor=(0.5, 0.0))
+    _title(fig, n, f"J(s) per dataset and scenario (Full = 1 by construction; {stat} per generation, worst generation)")
+    fig.tight_layout(rect=(0, 0.08, 1, 0.95))
+    _save(fig, out_dir, f"fig{n:02d}_j_scores_{stat}")
+
+
+def _non_dominated(pts):
+    keep = []
+    for i, a in enumerate(pts):
+        dominated = any(all(b[k] <= a[k] for k in range(3)) and any(b[k] < a[k] for k in range(3))
+                        for j, b in enumerate(pts) if j != i)
+        keep.append(not dominated)
+    return keep
+
+
+def pareto(point, info, stat, out_dir, n):
+    p = point[(point["statistic"] == stat)].drop_duplicates(["dataset", "strategy"])
+    fig, axes = _panels(len(DATASETS), height=3.6)
+    for ax, d in zip(axes, DATASETS):
+        x = p[p["dataset"] == d].set_index("strategy").loc[STRATEGIES]
+        pts = list(zip(x["T_b_s"], x["T_r_s"], x["S_bytes"]))
+        nd = _non_dominated(pts)
+        for (s, row), keep in zip(x.iterrows(), nd):
+            ax.plot(row["S_bytes"] / 1e9, row["T_r_s"], marker=MARKERS[s], ms=9, lw=0, color=COLORS[s],
+                    mfc=COLORS[s] if keep else "white", mew=1.5)
+            off, ha = {"full": ((8, -3), "left"), "incremental": ((0, 9), "center"),
+                       "differential": ((0, -15), "center")}[s]
+            ax.annotate(f"T_b {row['T_b_s']:.2f} s", (row["S_bytes"] / 1e9, row["T_r_s"]), xytext=off,
+                        textcoords="offset points", fontsize=6.5, color=INK2, ha=ha)
+        ax.set_title(_label(info, d))
+        ax.set_xlabel("S after gen 3 (GB, apparent)")
+        xs = x["S_bytes"] / 1e9
+        ax.set_xlim(0, xs.max() * 1.4)
+        ys = x["T_r_s"]
+        ax.set_ylim(ys.min() * 0.85, ys.max() * 1.1)
+    axes[0].set_ylabel("T_r, worst recovery point (s)")
+    extra = [Line2D([], [], marker="o", lw=0, color=INK2, label="filled = non-dominated in (T_b, T_r, S)"),
+             Line2D([], [], marker="o", lw=0, color=INK2, mfc="white", label="hollow = dominated")]
+    _strategy_legend(fig, extra)
+    _title(fig, n, f"Trade-off between restore time and storage ({stat} per generation, worst generation)")
+    fig.tight_layout(rect=(0, 0.08, 1, 0.95))
+    _save(fig, out_dir, f"fig{n:02d}_pareto")
+
+
+def _bary(wb, wr, ws):
+    return wr + ws / 2, ws * np.sqrt(3) / 2
+
+
+def simplex(cells, shares, scenarios, info, out_dir, n):
+    fig, axes = _panels(len(DATASETS), height=3.7)
+    for ax, d in zip(axes, DATASETS):
+        c = cells[cells["dataset"] == d]
+        x, y = _bary(c["w_b"].values, c["w_r"].values, c["w_s"].values)
+        cols = [_winner_color(w) for w in c["winner"]]
+        ax.scatter(x, y, s=22, c=cols, marker="h", linewidths=0.3, edgecolors="white")
+        tri = np.array([[0, 0], [1, 0], [0.5, np.sqrt(3) / 2], [0, 0]])
+        ax.plot(tri[:, 0], tri[:, 1], color=AXIS, lw=0.8)
+        for name, sc in scenarios.items():
+            w = sc["weights"]
+            sx, sy = _bary(w["w_b"], w["w_r"], w["w_s"])
+            ax.plot(sx, sy, marker="*", ms=8, color=INK, mec="white", mew=0.6)
+            ax.annotate(name.split("-")[0], (sx, sy), xytext=(4, 3), textcoords="offset points", fontsize=6,
+                        color=INK)
+        ax.text(-0.03, -0.06, "w_b = 1", ha="left", va="top", fontsize=6.5, color=INK2)
+        ax.text(1.03, -0.06, "w_r = 1", ha="right", va="top", fontsize=6.5, color=INK2)
+        ax.text(0.5, np.sqrt(3) / 2 + 0.04, "w_s = 1", ha="center", va="bottom", fontsize=6.5, color=INK2)
+        sh = shares[shares["dataset"] == d].iloc[0]
+        txt = "  ".join(f"{SHORT[s]} {sh[f'share_{s}']:.0%}" for s in STRATEGIES)
+        if sh["tied_points"]:
+            txt += f"  tie {sh['share_tie']:.0%}"
+        ax.text(0.5, -0.2, txt, ha="center", va="top", fontsize=7, color=INK)
+        ax.set_title(_label(info, d))
+        ax.set_aspect("equal")
+        ax.set_xlim(-0.08, 1.08)
+        ax.set_ylim(-0.3, 1.0)
+        ax.axis("off")
+    handles = [Line2D([], [], marker="h", lw=0, ms=7, color=COLORS[s], label=f"{s} ({SHORT[s]}) wins") for s in STRATEGIES]
+    handles += [Line2D([], [], marker="h", lw=0, ms=7, color=TIE, label="tie"),
+                Line2D([], [], marker="*", lw=0, ms=8, color=INK, label="scenario weights")]
+    fig.legend(handles=handles, loc="lower center", ncol=len(handles), bbox_to_anchor=(0.5, 0.0))
+    _title(fig, n, "Winner over the weight simplex (231 weight sets, step 0.05; share of the triangle won below each panel)")
+    fig.tight_layout(rect=(0, 0.07, 1, 0.95))
+    _save(fig, out_dir, f"fig{n:02d}_weight_simplex")
+
+
+def limit_sweep(sweep, thresholds, scenario, info, out_dir, n):
+    x = sweep[sweep["scenario"] == scenario]
+    rto = np.sort(x["RTO_multiplier"].unique())
+    smul = np.sort(x["S_multiplier"].unique())
+    fig, axes = _panels(len(DATASETS), width=16, height=4.6)
+    for ax, d in zip(axes, DATASETS):
+        y = x[x["dataset"] == d].set_index(["RTO_multiplier", "S_multiplier"])
+        img = np.ones((len(rto), len(smul), 4))
+        for i, r in enumerate(rto):
+            for j, s in enumerate(smul):
+                cell = y.loc[(r, s)]
+                img[i, j] = to_rgba(_winner_color(cell["winner"]))
+                ax.text(j, i, "" if cell["feasible"] == "-" else cell["feasible"], ha="center", va="center",
+                        fontsize=3.6, color="#ffffff" if cell["winner"] != "none" else INK2)
+        ax.imshow(img, origin="lower", aspect="auto", interpolation="nearest")
+        ax.set_xticks(range(0, len(smul), 2), [f"{v:.1f}" for v in smul[::2]], fontsize=6.5)
+        ax.set_yticks(range(0, len(rto), 2), [f"{v:.1f}" for v in rto[::2]], fontsize=6.5)
+        ax.set_xlabel("S_max ÷ S(Full)")
+        ax.grid(False)
+        ax.set_title(_label(info, d))
+    axes[0].set_ylabel("RTO_max ÷ T_r(Full)")
+    handles = [Patch(facecolor=COLORS[s], label=f"{s} wins") for s in STRATEGIES]
+    handles += [Patch(facecolor=TIE, label="tie"), Patch(facecolor=NONE, edgecolor=AXIS, label="no strategy feasible"),
+                Line2D([], [], lw=0, label="cell text = feasible set (F, I, D)")]
+    fig.legend(handles=handles, loc="lower center", ncol=len(handles), bbox_to_anchor=(0.5, 0.0))
+    _title(fig, n, f"Limit sweep, {scenario} weights: winner and feasible set (W_max = T_b(Full); J normalised by Full)")
+    fig.tight_layout(rect=(0, 0.07, 1, 0.95))
+    _save(fig, out_dir, f"fig{n:02d}_limit_sweep_{scenario}")
