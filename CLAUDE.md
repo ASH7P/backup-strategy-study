@@ -51,7 +51,7 @@ make detection decisions (tests may compare against them afterwards).
 
 ## Execution environment (Kali Linux VM over SSH)
 - Code is edited on the user's machine (where this session runs) and executed on the VM:
-  `ssh kali-vm` (2 vCPU, 8 GB RAM, 30 GB disk, ~27 GB free at start).
+  `ssh kali-vm` (2 vCPU, 8 GB RAM, 64 GB Premium SSD P6 since 2026-12-06; see decisions.md).
 - Code clones on the VM — one per role, so branches never collide:
   generator → `~/code/gen`, engine → `~/code/engine`, experiments → `~/code/exp`.
 - DATA_ROOT on the VM = `/home/azureuser/backup-study` (`project.base_dir` in config.yaml).
