@@ -1,0 +1,63 @@
+status: final
+approved: 2026-12-06
+decision: docs/decisions.md, Experiments and analysis, 2026-12-06 J(s) design
+
+strategies: [full, incremental, differential]
+reference_strategy: full
+datasets: [document_heavy, small_files, mixed, django_6_1_4, spring_boot_4_2_0]
+branch: main
+
+measures:
+  T_b:
+    op: backup
+    metric: total_seconds
+    gens: [1, 2, 3]
+    over_gens: max
+  T_r:
+    op: restore
+    metric: total_seconds
+    gens: [0, 1, 2, 3]
+    over_gens: max
+  S:
+    op: backup
+    metrics: [repo_bytes_apparent, manifests_bytes_apparent]
+    gen: 3
+    secondary_metrics: [repo_bytes_allocated, manifests_bytes_allocated]
+
+across_reps:
+  primary: median
+  sensitivity: [mean, p75]
+  percentile_method: linear
+
+normalisation:
+  W_max: 1.0
+  RTO_max: 1.0
+  S_max: 1.0
+
+hard_requirement: every restore of the strategy passed verification in every repetition
+
+scenarios:
+  balanced:
+    weights: {w_b: 0.3333333333333333, w_r: 0.3333333333333333, w_s: 0.3333333333333334}
+  recovery-focused:
+    weights: {w_b: 0.2, w_r: 0.6, w_s: 0.2}
+  storage-focused:
+    weights: {w_b: 0.2, w_r: 0.2, w_s: 0.6}
+
+tie_tolerance: 1.0e-9
+
+weight_simplex:
+  step: 0.05
+
+limit_sweep:
+  W_max: 1.0
+  RTO_max: {from: 1.0, to: 2.0, step: 0.05}
+  S_max: {from: 0.3, to: 1.2, step: 0.05}
+
+bootstrap:
+  resamples: 2000
+  seed: 42
+  unit: repetition
+  paired_across_strategies: true
+  recompute_reference: true
+  unstable_if_winner_changes_above: 0.10
