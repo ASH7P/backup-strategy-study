@@ -31,7 +31,7 @@ def read_csv(path):
 
 class FixtureRun(unittest.TestCase):
     def setUp(self):
-        self.root = tempfile.mkdtemp(prefix="runner_test_")
+        self.root = tempfile.mkdtemp(prefix="runner_test_", dir=os.environ.get("RUNNER_TEST_DIR"))
         ds = os.path.join(self.root, "datasets", "fixture")
         os.makedirs(os.path.dirname(ds))
         subprocess.run([sys.executable, "-m", "engine.tests.make_fixture", ds],
@@ -58,6 +58,7 @@ class FixtureRun(unittest.TestCase):
         p = subprocess.run([sys.executable, "-m", "runner", "run", "--config", cfg],
                            cwd=CODE_ROOT, capture_output=True, text=True)
         self.log = [json.loads(l) for l in p.stdout.splitlines()]
+        self.stderr = p.stderr
         return p.returncode
 
     def json(self, name):
@@ -101,7 +102,7 @@ class FixtureRun(unittest.TestCase):
 
     def test_run_resume_redo(self):
         cfg = self.config()
-        self.assertEqual(self.run_cli(cfg), 0, self.log[-3:])
+        self.assertEqual(self.run_cli(cfg), 0, self.stderr[-2000:])
         rows = read_csv(os.path.join(self.results, "results.csv"))
         self.assertEqual(len(rows), 72)
         self.assertEqual(Counter((r["branch"], r["op"]) for r in rows),

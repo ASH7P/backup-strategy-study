@@ -112,10 +112,12 @@ def engine(module, **args):
 
 
 def verify(restored, expected, out):
+    os.makedirs(os.path.dirname(out), exist_ok=True)
     p, _, _ = run_module("verify", restored=restored, expected=expected, json=out)
-    if p.returncode not in (0, 1):
+    result = read_json(out) if p.returncode in (0, 1) else None
+    if result is None:
         raise Abort(f"verify exit {p.returncode}: {p.stderr.strip()}")
-    return read_json(out)
+    return result
 
 
 def advance_live(src, live):
