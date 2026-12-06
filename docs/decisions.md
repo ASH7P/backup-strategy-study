@@ -125,6 +125,31 @@ Add new entries at the end of the relevant section: date, decision, reason.
   path) that was modified in V0→V1 and is identical in V1, V2 and V3; F4 corrupts the first
   non-empty file (sorted path) that is identical in V2 and V3. Both are found by comparing
   hashes with the verifier's walker, and the same path is used for all strategies.
+- **2026-12-06 — J(s) design is final** (replaces the proposed limits and scenario table in
+  `docs/briefs/analysis.md`; parameters in `analysis/jmodel.yaml`).
+  - Scenarios are defined by their weights only: balanced (⅓, ⅓, ⅓), recovery-focused
+    (0.2, 0.6, 0.2), storage-focused (0.2, 0.2, 0.6).
+  - W_max, RTO_max and S_max equal Full's own T_b, T_r and S on the same dataset. They are
+    normalisation scales, not constraints, so Full scores J = 1.0. The only hard requirement
+    is that every restore of the strategy passed verification in every repetition.
+  - S(s) = repository + manifest bytes after gen 3; apparent bytes are primary, allocated
+    bytes are reported as a secondary measure with the apparent/allocated gap.
+  - T_b = slowest of gens 1–3 (backup); T_r = slowest of gens 0–3 (restore). Per generation
+    the median across repetitions is primary; J(s) is re-run with the mean and with the 75th
+    percentile as sensitivity checks. The worst generation is taken after the per-generation
+    statistic; values are never pooled across generations.
+  - Main V0–V3 chain only; the concentration runs are reported under RQ1 only.
+  - Weight simplex: step 0.05 (231 weight sets) per dataset, share of the triangle won by
+    each strategy.
+  - Constraints appear only in the limit sweep: one heat map per scenario's weights over
+    RTO_max = 1.0–2.0 × T_r(Full) and S_max = 0.3–1.2 × S(Full), W_max fixed at
+    1.0 × T_b(Full), showing the feasible set and winner per cell; plus a threshold table of
+    the smallest RTO and S multipliers at which each strategy becomes feasible.
+  - Bootstrap: 2,000 resamples, seed 42, whole repetitions resampled, paired across
+    strategies (same repetition indices for all three in a resample); Full's reference values
+    recomputed in each resample; winner frequency reported next to every winner.
+  - The failure-test matrix is presented next to the J(s) table as a measured trade-off that
+    the model does not include.
 
 ## Status
 
