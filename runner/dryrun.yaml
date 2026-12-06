@@ -1,0 +1,12 @@
+data_root: /home/azureuser/backup-study
+results_dir: results/dryrun
+repetitions: 1
+seed: 42
+strategies: [full, incremental, differential]
+drop_caches_cmd: [sudo, -n, /usr/local/bin/drop_caches.sh]
+min_free_gb: 5
+space_factor: 9
+cleanup_finished: true
+disk: Azure Premium SSD P6, 64 GB (decisions.md 2026-12-06)
+units:
+  - {dataset: django_6_1_4}
