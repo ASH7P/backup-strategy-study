@@ -226,7 +226,7 @@ def restore_depth(t08, info, out):
         ax.set_xlabel("chain depth")
         ax.set_title(_label(info, d, i))
     for ax in (axes[0], axes[3]):
-        ax.set_ylabel("÷ Full restore, same gen")
+        ax.set_ylabel("restore time ÷ Full restore,\nsame gen")
     handles = [Line2D([], [], color=COLORS[s], marker=MARKERS[s], lw=0, label=s) for s in ["incremental", "differential"]]
     handles += [Line2D([], [], color=COLORS["full"], ls="--", label="full = 1")]
     _legend(fig, handles, 3)
@@ -427,7 +427,8 @@ def sweep(sweep_df, thr, scenario, info, out, name, note=None):
         for a, r in enumerate(rto):
             for b, s in enumerate(smul):
                 img[a, b] = to_rgba(_winner_color(y.loc[(r, s), "winner"]))
-        ext = (smul[0] - 0.025, smul[-1] + 0.025, rto[0] - 0.025, rto[-1] + 0.025)
+        ds, dr = smul[1] - smul[0], rto[1] - rto[0]
+        ext = (smul[0], smul[-1] + ds, rto[0], rto[-1] + dr)
         ax.imshow(img, origin="lower", aspect="auto", interpolation="nearest", extent=ext)
         t = thr[(thr["dataset"] == d)].set_index("strategy")
         for s in STRATEGIES:
@@ -460,8 +461,9 @@ def table_overview(info, df):
     rows = []
     for d in DATASETS:
         i = info[d]
-        rows.append({"dataset": f"{i['dataset_id']} {d}", "files (V0)": i["v0_files"], "directories": i["v0_dirs"],
-                     "symlinks": i["v0_symlinks"], "D (MB)": _mb(i["D"]), "mean file (KB)": round(i["D"] / i["v0_files"] / 1e3, 1),
+        rows.append({"dataset": f"{i['dataset_id']} {d}", "files (V0)": f"{i['v0_files']:,}",
+                     "directories": f"{i['v0_dirs']:,}", "symlinks": f"{i['v0_symlinks']:,}",
+                     "D (MB)": f"{i['D'] / 1e6:,.1f}", "mean file (KB)": f"{i['D'] / i['v0_files'] / 1e3:,.1f}",
                      "repetitions": int(df[(df["dataset"] == d) & (df["branch"] == "main")]["rep"].nunique())})
     return pd.DataFrame(rows)
 
@@ -497,8 +499,8 @@ def table_winners(winners, info, primary):
     for r in winners[winners["statistic"] == primary].itertuples():
         alt = " / ".join(w[(st, r.dataset, r.scenario)] for st in ("mean", "p75"))
         rows.append({"dataset": info[r.dataset]["dataset_id"], "scenario": r.scenario, "winner": r.winner,
-                     "bootstrap %": round(100 * r.winner_freq, 1), "J full": round(r.J_full, 3),
-                     "J incremental": round(r.J_incremental, 3), "J differential": round(r.J_differential, 3),
+                     "bootstrap %": round(100 * r.winner_freq, 1), "J full": f"{r.J_full:.4f}",
+                     "J incremental": f"{r.J_incremental:.4f}", "J differential": f"{r.J_differential:.4f}",
                      "winner mean / p75": alt})
     return pd.DataFrame(rows)
 
@@ -539,10 +541,10 @@ CAPTIONS = {
     "fig14_limit_sweep_balanced": "Limit sweep with balanced weights: winning strategy for RTO_max from 1.0 to 2.0 × T_r(Full) and S_max from 0.3 to 1.2 × S(Full), with W_max = T_b(Full) and J normalised by Full. Lines mark the exact feasibility thresholds of each strategy. The storage-focused sweep gives the same winner in every cell.",
     "fig15_limit_sweep_recovery-focused": "Limit sweep with recovery-focused weights, on the same grid and with the same threshold lines as the balanced sweep.",
     "table01_datasets": "Dataset overview: number of regular files, directories and symlinks in V0, total size D, mean file size, and repetitions of the timed run.",
-    "table02_v3_medians": "Median backup time, bytes copied and restore time at V3 for each dataset and strategy, with the restore chain depth and the restore time divided by Full's.",
+    "table02_v3_medians": "Median backup time, bytes copied and restore time at V3 for each dataset and strategy, with the restore chain depth and the restore time divided by Full's median restore time at the same generation (V3).",
     "table03_storage_gen3": "Storage S (repository plus manifests) after gen 3 in apparent and allocated bytes, divided by D, and the allocated-to-apparent ratio.",
     "table04_j_winners": "J(s) winners per dataset and scenario (medians per generation), bootstrap winner frequency over 2,000 paired resamples, the J value of each strategy, and the winners obtained with the mean and the 75th percentile.",
-    "table05_thresholds": "T_b relative to Full and the smallest RTO_max and S_max multipliers (relative to Full) at which each strategy becomes feasible, computed from exact ratios of medians.",
+    "table05_thresholds": "T_b relative to Full and the smallest RTO_max and S_max multipliers (relative to Full) at which each strategy becomes feasible, computed from exact ratios of medians. All ratios are against Full's worst generation: T_b over gens 1–3 and T_r over gens 0–3; S is after gen 3.",
     "table06_failures": "Recovery points lost (restore error or verification failure) out of 4 for each failure scenario F0–F4, dataset and strategy.",
 }
 
