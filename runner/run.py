@@ -33,6 +33,7 @@ class Runner:
         self.min_free = cfg["min_free_gb"] * GB
         self.sizes = {}
         os.makedirs(self.results, exist_ok=True)
+        os.makedirs(self.work, exist_ok=True)
         self.seq = self._init_csv()
         self.progress = read_json(self.progress_path, {"completed": {}})
 
