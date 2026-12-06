@@ -1,0 +1,6 @@
+data_root: /home/azureuser/backup-study
+results_dir: results
+strategies: [full, incremental, differential]
+scenarios: [F0, F1, F2, F3, F4]
+disk: Azure Premium SSD P6, 64 GB (decisions.md 2026-12-06)
+datasets: [document_heavy, django_6_1_4]
