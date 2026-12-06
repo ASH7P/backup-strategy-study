@@ -36,6 +36,7 @@ class FixtureRun(unittest.TestCase):
         os.makedirs(os.path.dirname(ds))
         subprocess.run([sys.executable, "-m", "engine.tests.make_fixture", ds],
                        cwd=CODE_ROOT, check=True)
+        os.makedirs(os.path.join(ds, "concentration"))
         subprocess.run(["rsync", "-a", os.path.join(ds, "V2", ""),
                         os.path.join(ds, "concentration", "alt", "")], check=True)
         self.results = os.path.join(self.root, "results")
