@@ -288,7 +288,8 @@ def to_markdown(df, title):
     return "\n".join(lines) + "\n"
 
 
-def write(df, out_dir, name, title):
+def write(df, out_dir, name, title, markdown=True):
     out_dir.mkdir(parents=True, exist_ok=True)
     df.to_csv(out_dir / f"{name}.csv", index=False, lineterminator="\n")
-    (out_dir / f"{name}.md").write_text(to_markdown(df, title), encoding="utf-8", newline="\n")
+    if markdown:
+        (out_dir / f"{name}.md").write_text(to_markdown(df, title), encoding="utf-8", newline="\n")

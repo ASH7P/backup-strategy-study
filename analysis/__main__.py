@@ -4,7 +4,7 @@ import math
 import sys
 from pathlib import Path
 
-from . import figures, tables
+from . import figures, jmodel, report, tables
 from .load import DATASETS, STRATEGIES, check, load_metadata, load_results
 
 
@@ -29,6 +29,7 @@ def main(argv=None):
     p.add_argument("--results", required=True)
     p.add_argument("--metadata", required=True)
     p.add_argument("--out", required=True)
+    p.add_argument("--jmodel", default=None)
     a = p.parse_args(argv)
 
     out = Path(a.out)
@@ -65,8 +66,20 @@ def main(argv=None):
     t["t13_order_effect"] = (t13, "Table 13. Strategy-order effect: time relative to the median of the same operation")
     t14 = tables.environment(env)
     t["t14_environment"] = (t14, "Table 14. Experiment environment (results/env.json)")
+    cfg = jmodel.load_config(a.jmodel)
+    jm = jmodel.run(df, failures, cfg)
+    primary = cfg["across_reps"]["primary"]
+    stats_txt = ", ".join([primary] + cfg["across_reps"]["sensitivity"])
+    t["t15_j_scores"] = (jm["point"], f"Table 15. J(s) per dataset, scenario and strategy; normalised by Full; statistic per generation: {stats_txt}")
+    t["t16_j_winners"] = (jm["winners"], "Table 16. J(s) winners with bootstrap winner frequency (2,000 paired resamples of repetitions, seed 42)")
+    t["t17_j_with_failures"] = (jm["tradeoff"], f"Table 17. J(s) ({primary}) next to failure-test outcomes (recovery points lost of 4; not part of J)")
+    t["t18_simplex_shares"] = (jm["simplex_shares"], f"Table 18. Share of the weight simplex won by each strategy (231 weight sets, {primary})")
+    t["t19_simplex_cells"] = (jm["simplex_cells"], "Table 19. Weight simplex: J and winner per weight set")
+    t["t20_limit_thresholds"] = (jm["thresholds"], "Table 20. Smallest RTO and S multipliers (relative to Full) at which each strategy is feasible; exact ratios")
+    t["t21_limit_sweep"] = (jm["sweep"], "Table 21. Limit sweep: feasible set and winner per cell")
+    long_tables = {"t19_simplex_cells", "t21_limit_sweep"}
     for name, (frame, title) in t.items():
-        tables.write(frame, tdir, name, title)
+        tables.write(frame, tdir, name, title, markdown=name not in long_tables)
 
     rel = tables.relative_to_group(df)
     figures.backup_time_split(df, info, fdir, 1)
@@ -79,6 +92,14 @@ def main(argv=None):
     figures.failure_matrix(t10, fdir, 8)
     figures.stability(rel, fdir, 9)
     figures.order_effect(rel, fdir, 10)
+    figures.j_scores(jm["point"], jm["winners"], info, primary, fdir, 11)
+    figures.pareto(jm["point"], info, primary, fdir, 12)
+    figures.simplex(jm["simplex_cells"], jm["simplex_shares"], cfg["scenarios"], info, fdir, 13)
+    for k, sc in enumerate(cfg["scenarios"]):
+        figures.limit_sweep(jm["sweep"], jm["thresholds"], sc, info, fdir, 14 + k)
+
+    report.build(df, info, {"t04": t04, "t05": t05, "t06": t06, "t07": t07, "t08": t08, "t10": t10}, rel, jm, cfg,
+                 out / "report")
 
     gen3 = t05[t05["gen"] == 3]
     summary = {
@@ -124,6 +145,17 @@ def main(argv=None):
         "stability": _records(t12, ["dataset", "branch", "op", "cv", "spearman_seq_vs_time",
                                     "second_over_first_half_median"]) + [{"source": "t12_stability"}],
         "order_effect": _records(t13, ["op", "order_pos", "n", "median_rel", "mean_rel"]) + [{"source": "t13_order_effect"}],
+        "jmodel": {
+            "config": cfg,
+            "winners": _records(jm["winners"], ["statistic", "dataset", "scenario", "winner", "J_full",
+                                                "J_incremental", "J_differential", "winner_freq", "unstable"]),
+            "unstable_cases": int(jm["winners"]["unstable"].sum()),
+            "simplex_shares": _records(jm["simplex_shares"], list(jm["simplex_shares"].columns)),
+            "thresholds": _records(jm["thresholds"][jm["thresholds"]["statistic"] == primary],
+                                   ["dataset", "strategy", "T_b_over_full", "min_RTO_multiplier", "min_S_multiplier",
+                                    "eligible"]),
+            "source": "t15_j_scores, t16_j_winners, t17_j_with_failures, t18_simplex_shares, t20_limit_thresholds",
+        },
     }
     out.mkdir(parents=True, exist_ok=True)
     (out / "summary.json").write_text(json.dumps(_clean(summary), indent=1, default=str) + "\n",

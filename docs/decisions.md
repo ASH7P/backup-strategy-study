@@ -150,6 +150,13 @@ Add new entries at the end of the relevant section: date, decision, reason.
     recomputed in each resample; winner frequency reported next to every winner.
   - The failure-test matrix is presented next to the J(s) table as a measured trade-off that
     the model does not include.
+  - The 75th percentile uses linear interpolation; with n = 5 repetitions it equals the
+    4th-smallest value.
+  - Limit sweep: grid step 0.05 on both axes for the heat maps. In every cell J is divided by
+    Full's values; the cell's limits only decide feasibility. The threshold table is computed
+    from the exact ratios T_r(s)/T_r(Full) and S(s)/S(Full), not from the grid.
+  - Ties: J values within 1e-9 are a tie and all tied strategies are reported as winners.
+    Close but untied cases are covered by the bootstrap winner frequencies.
 
 ## Status
 
