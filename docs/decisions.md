@@ -87,6 +87,25 @@ Add new entries at the end of the relevant section: date, decision, reason.
   timed transfer includes writing the data to disk, not only copying it into the page cache
   (a 1 GB Full gen 0 took 6.5 s versus 0.6 s for the same copy right after, without it).
 
+## Experiments and analysis
+
+- **2026-12-06 — Two further sessions:** `experiments` (owns `verify/`, `runner/`; runs the
+  timed experiments and failure tests on the VM; writes `work/` and `results/`) and
+  `analysis` (owns `analysis/`; runs on the user's machine on a copy of `results/`).
+  Briefs: `docs/briefs/experiments.md`, `docs/briefs/analysis.md`.
+- **2026-12-06 — All three strategies' repositories may exist together for the dataset in
+  progress** (about 8 GB for a 1 GB dataset). This relaxes handoff §13, which was written for
+  the 30 GB disk; the disk is now 64 GB. Each repetition runs the strategies in a seeded random
+  order so that disk burst-credit effects do not fall on one strategy. One restore target at a
+  time still applies.
+- **2026-12-06 — 5 repetitions; every restore of gens 0–3 is timed and verified** (verification
+  is untimed). Concentration branches run as gen 0 = mixed V0, gen 1 = branch, same protocol.
+- **2026-12-06 — Failure tests (Phase 1 RQ3) are part of the plan:** missing intermediate set,
+  missing base set, corrupted backup payload, silent source corruption; untimed, on
+  document_heavy and django_6_1_4, on separate repositories (`work/failure/`).
+- **2026-12-06 — J(s) definitions and scenario values are proposed in
+  `docs/briefs/analysis.md` and pending team approval.**
+
 ## Status
 
 - **2026-12-06 — All five datasets generated, validated (0 failures, 0 warnings) and
