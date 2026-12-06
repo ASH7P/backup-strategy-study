@@ -4,7 +4,7 @@ import math
 import sys
 from pathlib import Path
 
-from . import figures, jmodel, tables
+from . import figures, jmodel, report, tables
 from .load import DATASETS, STRATEGIES, check, load_metadata, load_results
 
 
@@ -97,6 +97,9 @@ def main(argv=None):
     figures.simplex(jm["simplex_cells"], jm["simplex_shares"], cfg["scenarios"], info, fdir, 13)
     for k, sc in enumerate(cfg["scenarios"]):
         figures.limit_sweep(jm["sweep"], jm["thresholds"], sc, info, fdir, 14 + k)
+
+    report.build(df, info, {"t04": t04, "t05": t05, "t06": t06, "t07": t07, "t08": t08, "t10": t10}, rel, jm, cfg,
+                 out / "report")
 
     gen3 = t05[t05["gen"] == 3]
     summary = {
