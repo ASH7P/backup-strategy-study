@@ -106,6 +106,26 @@ Add new entries at the end of the relevant section: date, decision, reason.
 - **2026-12-06 — J(s) definitions and scenario values are proposed in
   `docs/briefs/analysis.md` and pending team approval.**
 
+- **2026-12-06 — S(s) = repository bytes + manifest bytes.** Recovery needs both the
+  repository (`work/repo/<S>/<d>`) and the generation manifests (`work/manifests/<S>/<d>`).
+  `results.csv` gains `manifests_bytes_apparent` and `manifests_bytes_allocated` (cumulative,
+  after each backup, blank for restores); the analysis sums them with `repo_bytes_*`.
+- **2026-12-06 — The timed run stops on the first engine error, verifier failure or failed
+  cache drop.** No automatic retries. The unit stays incomplete in `results/progress.json` and
+  its work directories are left in place for diagnosis. A unit's rows are appended to
+  `results.csv` only when the unit completes; raw JSON is written as each operation finishes.
+- **2026-12-06 — `results/env.json` is an object keyed by `run_id`,** one entry per start or
+  resume of the runner.
+- **2026-12-06 — The live copy is verified against Vk in repetition 1 only.** Every restore is
+  verified against the frozen Vk, which catches a wrong live copy end to end.
+- **2026-12-06 — Verification hashes both trees on every restore;** no cached snapshot hashes.
+  Revisit only if the dry-run wall time is a problem.
+- **2026-12-06 — Failure tests: F0 (no failure) is added as a control, and every scenario
+  builds fresh gens 0–3** under `work/failure/`. F3 corrupts the first non-empty file (sorted
+  path) that was modified in V0→V1 and is identical in V1, V2 and V3; F4 corrupts the first
+  non-empty file (sorted path) that is identical in V2 and V3. Both are found by comparing
+  hashes with the verifier's walker, and the same path is used for all strategies.
+
 ## Status
 
 - **2026-12-06 — All five datasets generated, validated (0 failures, 0 warnings) and
