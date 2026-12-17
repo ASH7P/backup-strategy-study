@@ -58,6 +58,9 @@ td.num, th.num { text-align:right; font-variant-numeric:tabular-nums; }
 .bar div { height:100%; background:var(--acc); width:0; transition:width .3s; }
 .err { color:var(--bad); margin-top:6px; }
 .hidden { display:none; }
+textarea.ed { width:100%; height:260px; border:0; padding:8px; font:12px/1.5 ui-monospace,Consolas,monospace; resize:vertical; background:#fffdf3; }
+.stage.edit { border-left-color:var(--warn); background:#fffaf0; }
+.edbar { padding:6px 8px; border-top:1px solid var(--line); display:flex; gap:8px; }
 </style>
 </head>
 <body>
@@ -228,9 +231,9 @@ async function fetchFile(label, tree, p) {
 }
 async function preview(p) {
   const [fa, fb] = await Promise.all([fetchFile(ex.A, ex.treeA, p), fetchFile(ex.B, ex.treeB, p)]);
-  showFile("A", fa, fb, p); showFile("B", fb, fa, p);
+  showFile("A", fa, fb, p, ex.A); showFile("B", fb, fa, p, ex.B);
 }
-function showFile(side, f, o, p) {
+function showFile(side, f, o, p, label) {
   const meta = $("meta" + side), pre = $("pre" + side);
   if (!f) { meta.innerHTML = `<b>${esc(p)}</b><br><span class="mute">not present in this view</span>`; pre.innerHTML = ""; return; }
   const when = new Date(Number(BigInt(f.mtime_ns) / 1000000n)).toISOString().replace("T", " ").replace(".000Z", " UTC");
@@ -239,7 +242,8 @@ function showFile(side, f, o, p) {
     const m = o && o.sha256 ? (o.sha256 === f.sha256 ? `<span class="ok">✓ same as other side</span>` : `<span class="bad">✗ differs from other side</span>`) : "";
     shaLine = `<br>SHA-256 <code>${f.sha256}</code> ${m}`;
   }
-  meta.innerHTML = `<b>${esc(f.path)}</b> · ${f.kind} · ${f.size} bytes · mode ${f.mode} · mtime ${when}${f.target ? ` · → ${esc(f.target)}` : ""}${shaLine}${f.truncated ? '<br><span class="mute">preview shows the first 64 KB</span>' : ""}`;
+  const editable = label === "Live folder" && f.kind === "text" && !f.truncated;
+  meta.innerHTML = (editable ? `<button class="btn" style="float:right;padding:4px 10px" id="edit${side}">✎ Edit</button>` : "") + `<b>${esc(f.path)}</b> · ${f.kind} · ${f.size} bytes · mode ${f.mode} · mtime ${when}${f.target ? ` · → ${esc(f.target)}` : ""}${shaLine}${f.truncated ? '<br><span class="mute">preview shows the first 64 KB</span>' : ""}`;
   if (f.kind === "text" && (!o || o.kind === "text")) {
     const ol = o ? o.text.split("\n") : null;
     pre.innerHTML = f.text.split("\n").map((l, i) => `<span class="${ol && ol[i] !== l ? "hl" : ""}">${String(i + 1).padStart(4)}  ${esc(l)}</span>`).join("\n");
@@ -257,6 +261,26 @@ function showFile(side, f, o, p) {
     }
     pre.innerHTML = lines.join("\n");
   } else pre.innerHTML = "";
+  if (editable) $("edit" + side).onclick = () => startEdit(side, f);
+}
+function startEdit(side, f) {
+  const pre = $("pre" + side);
+  pre.innerHTML = `<textarea class="ed" id="ta${side}"></textarea><div class="edbar"><button class="btn" id="save${side}">Save to live folder</button><button class="btn ghost" id="cancel${side}">Cancel</button><span class="mute" id="edmsg${side}">The next backup will scan the live folder and pick up this change.</span></div>`;
+  pre.style.height = "auto";
+  $("ta" + side).value = f.text;
+  $("ta" + side).focus();
+  $("cancel" + side).onclick = () => { pre.style.height = ""; preview(f.path); };
+  $("save" + side).onclick = async () => {
+    try {
+      const r = await fetch(`/api/edit?root=${encodeURIComponent("Live folder")}&path=${encodeURIComponent(f.path)}`,
+        { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ text: $("ta" + side).value }) });
+      const j = await r.json();
+      if (!r.ok) throw new Error(j.error);
+      pre.style.height = "";
+      renderStep(j);
+      await loadTrees();
+    } catch (e) { $("edmsg" + side).textContent = e.message; $("edmsg" + side).className = "bad"; }
+  };
 }
 
 /* ---------- step-through ---------- */
@@ -270,18 +294,19 @@ function renderStep(s) {
   setRoots(s.roots);
   $("history").innerHTML = s.history.slice().reverse().map(h => {
     let body = "";
+    if (h.kind === "edit") return `<div class="stage edit"><div class="t">✎ ${esc(h.title)}</div><div class="mute">${h.bytes} bytes saved${h.gen !== null ? ` · will be included in backup gen ${h.gen}` : " · no backups left in this walk-through"} · <span class="link" data-a="Source V${h.gen ?? 3}" data-b="Live folder" data-sel="${esc(h.path)}">compare with the original</span></div></div>`;
     if (h.kind === "advance") body = `<div class="mute">${esc(h.items[0].text)} <span class="link" data-a="Source V${h.gen}" data-b="Live folder">compare</span></div>`;
     else if (h.kind === "backup") body = `<table><tr><th>strategy</th><th class="num">files copied</th><th class="num">MB copied</th><th class="num">deletions recorded</th><th class="num">seconds</th><th>detected (vs previous)</th><th></th></tr>` +
       h.items.map(i => `<tr><td>${i.strategy}</td><td class="num">${i.files}</td><td class="num">${mb(i.bytes)}</td><td class="num">${i.deletions}</td><td class="num">${fmt(i.seconds)}</td>
         <td>${Object.entries(i.detection).filter(([, n]) => n).map(([k, n]) => `<span class="pill">${k} ${n}</span>`).join("") || '<span class="mute">—</span>'}</td>
         <td><span class="link" data-a="Source V${h.gen}" data-b="${i.strategy} backup gen${h.gen} (stored files)">view stored files</span></td></tr>`).join("") + `</table>`;
-    else body = `<table><tr><th>strategy</th><th>chain used</th><th class="num">files copied</th><th class="num">MB copied</th><th class="num">seconds</th><th>SHA-256 verification vs V${h.gen}</th><th></th></tr>` +
+    else body = `<table><tr><th>strategy</th><th>chain used</th><th class="num">files copied</th><th class="num">MB copied</th><th class="num">seconds</th><th>SHA-256 verification vs live folder as backed up at gen ${h.gen}</th><th></th></tr>` +
       h.items.map(i => `<tr><td>${i.strategy}</td><td>gen ${i.chain.join(" → ")}</td><td class="num">${i.files}</td><td class="num">${mb(i.bytes)}</td><td class="num">${fmt(i.seconds)}</td>
-        <td>${i.verify ? '<span class="ok">✓ identical</span>' : `<span class="bad">✗ ${esc(JSON.stringify(i.counts))}</span>`}</td>
-        <td><span class="link" data-a="Source V${h.gen}" data-b="${i.strategy} restored gen${h.gen}">compare</span></td></tr>`).join("") + `</table>`;
+        <td>${i.verify ? '<span class="ok">✓ identical</span>' : `<span class="bad">✗ ${esc(JSON.stringify(i.counts))}</span>`}${i.edited && i.edited.length ? ` <span class="pill">includes your edit</span>` : ""}</td>
+        <td><span class="link" data-a="Live as backed up at gen${h.gen}" data-b="${i.strategy} restored gen${h.gen}">compare</span>${i.edited && i.edited.length ? ` · <span class="link" data-a="Source V${h.gen}" data-b="${i.strategy} restored gen${h.gen}" data-sel="${esc(i.edited[0])}">vs original V${h.gen}</span>` : ""}</td></tr>`).join("") + `</table>`;
     return `<div class="stage"><div class="t">${h.n}. ${esc(h.title)}</div>${body}</div>`;
-  }).join("") || `<p class="mute">Press <b>Next stage</b> to walk through four versions of the data: each version is backed up by all three strategies, then every generation is restored and verified. Use the explorer below to look inside at any point.</p>`;
-  document.querySelectorAll("#history .link").forEach(l => l.onclick = () => view(l.dataset.a, l.dataset.b));
+  }).join("") || `<p class="mute">Press <b>Next stage</b> to walk through four versions of the data: each version is backed up by all three strategies, then every generation is restored and verified. Use the explorer below to look inside at any point. After any "Advance" stage you can open a text file in the <b>Live folder</b> view and press <b>✎ Edit</b>: the next backup picks up your change.</p>`;
+  document.querySelectorAll("#history .link").forEach(l => l.onclick = () => view(l.dataset.a, l.dataset.b, l.dataset.sel || undefined));
 }
 async function stepCall(path) {
   $("steperr").textContent = ""; $("next").disabled = $("reset").disabled = true;
@@ -291,7 +316,9 @@ async function stepCall(path) {
     const h = s.history[s.history.length - 1];
     if (h) {
       const b = h.kind === "advance" ? "Live folder" : h.kind === "backup" ? `incremental backup gen${h.gen} (stored files)` : `incremental restored gen${h.gen}`;
-      await view(`Source V${h.gen}`, b);
+      const a = h.kind === "restore" ? `Live as backed up at gen${h.gen}` : `Source V${h.gen}`;
+      const edits = s.history.filter(x => x.kind === "edit" && x.gen === h.gen);
+      await view(a, b, h.kind !== "advance" && edits.length ? edits[edits.length - 1].path : undefined);
     } else await view("Source V0", "Source V1");
   } catch (e) { $("steperr").textContent = e.message; }
   $("reset").disabled = false; $("next").disabled = !(stepState && stepState.next);

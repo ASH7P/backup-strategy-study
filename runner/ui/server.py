@@ -33,13 +33,18 @@ class Demo:
         self.dataset = "fixture"
         self.stage = 0
         self.history = []
+        self.edited = {}
         self.runs = 0
         os.makedirs(self.datasets, exist_ok=True)
         if os.path.lexists(self.step_dir):
             shutil.rmtree(self.step_dir)
-        if not os.path.isdir(os.path.join(self.datasets, "fixture")):
-            self._run([sys.executable, "-m", "engine.tests.make_fixture",
-                       os.path.join(self.datasets, "fixture")])
+        fixture = os.path.join(self.datasets, "fixture")
+        if os.path.lexists(fixture):
+            for dp, dn, _ in os.walk(fixture):
+                for d in dn:
+                    os.chmod(os.path.join(dp, d), 0o755)
+            shutil.rmtree(fixture)
+        self._run([sys.executable, "-m", "engine.tests.make_fixture", fixture])
 
     def _run(self, cmd):
         p = subprocess.run(cmd, cwd=CODE_ROOT, capture_output=True, text=True)
@@ -68,7 +73,7 @@ class Demo:
             raise Abort(f"unknown dataset {dataset}")
         if os.path.lexists(self.step_dir):
             shutil.rmtree(self.step_dir)
-        self.dataset, self.stage, self.history = dataset, 0, []
+        self.dataset, self.stage, self.history, self.edited = dataset, 0, [], {}
         return self.state()
 
     def state(self):
@@ -99,20 +104,46 @@ class Demo:
                               "detection": {x: d.get(x, 0) for x in
                                             ("added", "deleted", "modified", "renamed",
                                              "metadata_only")}})
+            advance_live(self.p("live"), self.p("expected", f"gen{k}"))
         else:
             for s in STRATEGIES:
                 target = self.p("restore", s, f"gen{k}")
                 r, _, _ = engine("engine.recovery", strategy=s, repo=self.p("repo", s), gen=k,
                                  target=target)
-                v = compare(target, src)
+                v = compare(target, self.p("expected", f"gen{k}"))
                 items.append({"strategy": s, "chain": r["chain"], "files": r["file_count_copied"],
                               "bytes": r["bytes_copied"],
                               "seconds": r["scan_seconds"] + r["transfer_seconds"],
-                              "verify": v["pass"],
+                              "verify": v["pass"], "edited": self.edited.get(k, []),
                               "counts": {c: n for c, n in v["counts"].items() if n}})
         self.history.append({"n": self.stage + 1, "kind": kind, "gen": k, "title": title,
                              "items": items})
         self.stage += 1
+        return self.state()
+
+    def edit(self, label, rel, text):
+        if label != "Live folder":
+            raise Abort("only files in the live folder can be edited")
+        if rel.startswith("/") or ".." in rel.split("/") or not rel:
+            raise Abort("bad path")
+        path = os.path.join(self.p("live"), rel)
+        if os.path.islink(path) or not os.path.isfile(path):
+            raise Abort("only regular files can be edited")
+        data = text.encode("utf-8")
+        if len(data) > 1024 * 1024:
+            raise Abort("edit too large")
+        with open(path, "r+b") as f:
+            f.truncate(0)
+            f.write(data)
+        st = self.stages()
+        gen = next((k for kind, k, _ in st[self.stage:] if kind == "backup"), None)
+        if gen is not None:
+            self.edited.setdefault(gen, [])
+            if rel not in self.edited[gen]:
+                self.edited[gen].append(rel)
+        self.history.append({"n": "✎", "kind": "edit", "gen": gen, "path": rel, "bytes": len(data),
+                             "title": f"You edited {rel} in the live folder",
+                             "items": []})
         return self.state()
 
     def roots(self):
@@ -121,6 +152,10 @@ class Demo:
             out[f"Source {v}"] = os.path.join(self.datasets, self.dataset, v)
         if os.path.isdir(self.p("live")):
             out["Live folder"] = self.p("live")
+        for k in range(4):
+            d = self.p("expected", f"gen{k}")
+            if os.path.isdir(d):
+                out[f"Live as backed up at gen{k}"] = d
         for s in STRATEGIES:
             for k in range(4):
                 d = self.p("repo", s, f"gen{k}", "data")
@@ -286,6 +321,12 @@ def handler(demo):
             self.end_headers()
             self.wfile.write(data)
 
+        def body(self):
+            n = int(self.headers.get("Content-Length") or 0)
+            if n > 2 * 1024 * 1024:
+                raise ValueError("request too large")
+            return json.loads(self.rfile.read(n) or b"{}").get("text", "")
+
         def route(self, method):
             u = urlparse(self.path)
             q = {k: v[0] for k, v in parse_qs(u.query).items()}
@@ -296,6 +337,7 @@ def handler(demo):
                 ("GET", "/api/state"): lambda: demo.state(),
                 ("POST", "/api/reset"): lambda: demo.reset(q.get("dataset", demo.dataset)),
                 ("POST", "/api/next"): demo.next,
+                ("POST", "/api/edit"): lambda: demo.edit(q["root"], q["path"], self.body()),
                 ("GET", "/api/tree"): lambda: demo.tree(q["root"]),
                 ("GET", "/api/file"): lambda: demo.file(q["root"], q["path"]),
                 ("GET", "/api/roots"): demo.roots,
