@@ -35,6 +35,8 @@ class Demo:
         self.history = []
         self.runs = 0
         os.makedirs(self.datasets, exist_ok=True)
+        if os.path.lexists(self.step_dir):
+            shutil.rmtree(self.step_dir)
         if not os.path.isdir(os.path.join(self.datasets, "fixture")):
             self._run([sys.executable, "-m", "engine.tests.make_fixture",
                        os.path.join(self.datasets, "fixture")])
@@ -184,8 +186,11 @@ class Demo:
     def start_job(self, kind):
         if self.job and self.job["status"] == "running":
             raise Abort("another job is running")
-        self.runs += 1
-        name = f"{kind}_{self.runs}"
+        while True:
+            self.runs += 1
+            name = f"{kind}_{self.runs}"
+            if not os.path.lexists(os.path.join(self.root, "results", name)):
+                break
         cfg = {"data_root": self.root, "results_dir": f"results/{name}", "min_free_gb": 1,
                "drop_caches_cmd": None, "disk": "demo (WSL)"}
         if kind == "autorun":
