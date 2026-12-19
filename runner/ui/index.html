@@ -1,0 +1,410 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Backup Strategy Study — Demo</title>
+<style>
+:root { --bg:#f6f7f9; --card:#fff; --ink:#1d2330; --mute:#6b7280; --line:#e3e6eb;
+        --ok:#1f9d55; --bad:#d64545; --warn:#d98b0b; --acc:#2f5fd0; --soft:#eef2fb; }
+* { box-sizing:border-box; }
+body { margin:0; font:14px/1.45 system-ui,-apple-system,Segoe UI,sans-serif; background:var(--bg); color:var(--ink); }
+header { background:#1d2330; color:#fff; padding:12px 20px; display:flex; align-items:center; gap:24px; }
+header h1 { font-size:17px; margin:0; font-weight:600; }
+nav button { background:none; border:0; color:#c9d1e3; font:inherit; padding:8px 12px; cursor:pointer; border-radius:6px; }
+nav button.on { background:#3a4458; color:#fff; }
+main { padding:16px 20px; max-width:1500px; margin:0 auto; }
+.card { background:var(--card); border:1px solid var(--line); border-radius:8px; padding:14px 16px; margin-bottom:14px; }
+.row { display:flex; gap:10px; align-items:center; flex-wrap:wrap; }
+button.btn { background:var(--acc); color:#fff; border:0; border-radius:6px; padding:8px 14px; font:inherit; cursor:pointer; }
+button.btn.ghost { background:#fff; color:var(--acc); border:1px solid var(--acc); }
+button.btn:disabled { opacity:.5; cursor:default; }
+select { font:inherit; padding:6px 8px; border:1px solid var(--line); border-radius:6px; background:#fff; max-width:100%; }
+.mute { color:var(--mute); }
+h2 { font-size:15px; margin:0 0 8px; }
+table { border-collapse:collapse; width:100%; }
+th, td { text-align:left; padding:4px 8px; border-bottom:1px solid var(--line); white-space:nowrap; }
+th { font-weight:600; color:var(--mute); font-size:12px; }
+td.num, th.num { text-align:right; font-variant-numeric:tabular-nums; }
+.ok { color:var(--ok); font-weight:600; } .bad { color:var(--bad); font-weight:600; } .warn { color:var(--warn); font-weight:600; }
+.pill { display:inline-block; padding:1px 7px; border-radius:10px; font-size:12px; background:var(--soft); color:var(--acc); margin-right:4px; }
+.hist { max-height:330px; overflow:auto; }
+.stage { border-left:3px solid var(--acc); padding:6px 10px; margin:8px 0; background:#fafbfd; }
+.stage .t { font-weight:600; }
+.link { color:var(--acc); cursor:pointer; text-decoration:underline; }
+.explorer { display:grid; grid-template-columns:1fr 1fr; gap:12px; }
+.pane { border:1px solid var(--line); border-radius:6px; display:flex; flex-direction:column; min-width:0; }
+.pane .head { padding:8px; border-bottom:1px solid var(--line); background:#fafbfd; }
+.pane .head select { width:100%; }
+.tree { height:300px; overflow:auto; font:12.5px/1.6 ui-monospace,Consolas,monospace; padding:4px 0; }
+.node { padding:0 8px; cursor:pointer; white-space:nowrap; display:flex; gap:6px; }
+.node:hover { background:var(--soft); }
+.node.sel { background:#dbe5fb; }
+.node .nm { overflow:hidden; text-overflow:ellipsis; }
+.node .tag { margin-left:auto; font-size:11px; padding:0 6px; border-radius:8px; }
+.tag.same { color:var(--ok); } .tag.diff { background:#fde8e8; color:var(--bad); }
+.tag.miss { background:#fde8e8; color:var(--bad); } .tag.extra { background:#fff4e0; color:var(--warn); }
+.tag.notstored { color:#a0a6b1; } .tag.stored { background:#e6f6ec; color:var(--ok); }
+.node.absent .nm { color:#b0b5bf; }
+.preview { display:grid; grid-template-columns:1fr 1fr; gap:12px; margin-top:12px; }
+.pv { border:1px solid var(--line); border-radius:6px; min-width:0; }
+.pv .meta { padding:8px; border-bottom:1px solid var(--line); font-size:12.5px; background:#fafbfd; word-break:break-all; }
+.pv pre { margin:0; padding:8px; height:260px; overflow:auto; font:12px/1.5 ui-monospace,Consolas,monospace; white-space:pre; }
+.hl { background:#ffd6d6; }
+.grid td.cell { text-align:center; font-size:15px; cursor:pointer; width:70px; }
+.cell.g { background:#e6f6ec; color:var(--ok); } .cell.r { background:#fde8e8; color:var(--bad); }
+.cell.a { background:#fff1d6; color:var(--warn); }
+.legend span { margin-right:16px; }
+.bar { height:6px; background:var(--line); border-radius:3px; overflow:hidden; margin:8px 0; }
+.bar div { height:100%; background:var(--acc); width:0; transition:width .3s; }
+.err { color:var(--bad); margin-top:6px; }
+.hidden { display:none; }
+textarea.ed { width:100%; height:260px; border:0; padding:8px; font:12px/1.5 ui-monospace,Consolas,monospace; resize:vertical; background:#fffdf3; }
+.stage.edit { border-left-color:var(--warn); background:#fffaf0; }
+.edbar { padding:6px 8px; border-top:1px solid var(--line); display:flex; gap:8px; }
+</style>
+</head>
+<body>
+<header>
+  <h1>Backup Strategy Study — Full · Incremental · Differential</h1>
+  <nav id="tabs">
+    <button data-tab="step" class="on">1 · Step-through</button>
+    <button data-tab="auto">2 · Auto-run</button>
+    <button data-tab="fail">3 · Failure tests</button>
+    <button data-tab="rec">4 · Recorded results</button>
+  </nav>
+</header>
+<main>
+
+<section id="tab-step">
+  <div class="card">
+    <div class="row">
+      <label>Dataset <select id="dataset"></select></label>
+      <button class="btn ghost" id="reset">Reset</button>
+      <button class="btn" id="next">Next stage ▶</button>
+      <span id="stageinfo" class="mute"></span>
+    </div>
+    <div class="bar"><div id="stagebar"></div></div>
+    <div id="steperr" class="err"></div>
+    <div class="hist" id="history"></div>
+  </div>
+</section>
+
+<section id="tab-auto" class="hidden">
+  <div class="card">
+    <div class="row">
+      <button class="btn" id="autorun">Run the full experiment loop (1 repetition)</button>
+      <span class="mute">Same runner as the 6-hour study: random strategy order, every restore verified with SHA-256.</span>
+    </div>
+    <div class="bar"><div id="autobar"></div></div>
+    <div id="autoerr" class="err"></div>
+    <div style="overflow:auto"><table id="autotable"></table></div>
+  </div>
+</section>
+
+<section id="tab-fail" class="hidden">
+  <div class="card">
+    <div class="row">
+      <button class="btn" id="failrun">Run failure tests F0–F4</button>
+      <span class="mute">Each scenario builds fresh backups, applies the fault, restores every generation and verifies it.</span>
+    </div>
+    <div class="bar"><div id="failbar"></div></div>
+    <div id="failerr" class="err"></div>
+    <p class="legend"><span class="ok">✓ restored and verified</span><span class="bad">✗ refused (generation missing)</span><span class="warn">⚠ restore reported success, SHA-256 check failed</span></p>
+    <table class="mute" style="width:auto;margin-bottom:10px">
+      <tr><td>F0</td><td>no fault (control)</td></tr>
+      <tr><td>F1</td><td>backup generation 1 deleted</td></tr>
+      <tr><td>F2</td><td>backup generation 0 (the base) deleted</td></tr>
+      <tr><td>F3</td><td>one byte flipped inside a file stored in generation 1 (size and mtime unchanged)</td></tr>
+      <tr><td>F4</td><td>one byte flipped in a live file before the generation 3 backup (size and mtime unchanged)</td></tr>
+    </table>
+    <div id="failgrid"></div>
+    <p class="mute">Click a cell to open it in the explorer below.</p>
+  </div>
+</section>
+
+<section id="tab-rec" class="hidden">
+  <div class="card" id="recorded"><span class="mute">Loading…</span></div>
+</section>
+
+<div class="card" id="explorer-card">
+  <h2>Explorer <span class="mute" style="font-weight:400">— pick any two views; files are compared by SHA-256, mode and mtime</span></h2>
+  <div class="explorer">
+    <div class="pane"><div class="head"><select id="rootA"></select></div><div class="tree" id="treeA"></div></div>
+    <div class="pane"><div class="head"><select id="rootB"></select></div><div class="tree" id="treeB"></div></div>
+  </div>
+  <div class="preview">
+    <div class="pv"><div class="meta" id="metaA">Select a file</div><pre id="preA"></pre></div>
+    <div class="pv"><div class="meta" id="metaB">Select a file</div><pre id="preB"></pre></div>
+  </div>
+</div>
+
+</main>
+<script>
+const $ = id => document.getElementById(id);
+const api = async (path, method = "GET") => {
+  const r = await fetch(path, { method });
+  const j = await r.json();
+  if (!r.ok) throw new Error(j.error || r.statusText);
+  return j;
+};
+const esc = s => String(s).replace(/[&<>"]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
+const mb = b => (b / 1e6).toFixed(b < 1e5 ? 4 : 1);
+const fmt = (x, d = 2) => Number(x).toFixed(d);
+const STRATS = ["full", "incremental", "differential"];
+
+document.querySelectorAll("#tabs button").forEach(b => b.onclick = () => {
+  document.querySelectorAll("#tabs button").forEach(x => x.classList.toggle("on", x === b));
+  for (const t of ["step", "auto", "fail", "rec"]) $("tab-" + t).classList.toggle("hidden", t !== b.dataset.tab);
+  $("explorer-card").classList.toggle("hidden", b.dataset.tab === "rec");
+  if (b.dataset.tab === "rec") loadRecorded();
+});
+
+/* ---------- explorer ---------- */
+const ex = { roots: {}, A: null, B: null, treeA: [], treeB: [], sel: null, collapsed: new Set() };
+const isStore = label => label && label.includes("(stored files)");
+
+function setRoots(roots) {
+  ex.roots = roots;
+  for (const side of ["A", "B"]) {
+    const s = $("root" + side), cur = ex[side];
+    s.innerHTML = Object.keys(roots).map(k => `<option>${esc(k)}</option>`).join("");
+    if (cur && roots[cur]) s.value = cur;
+  }
+}
+async function view(a, b, sel) {
+  if (a && ex.roots[a]) { ex.A = a; $("rootA").value = a; }
+  if (b && ex.roots[b]) { ex.B = b; $("rootB").value = b; }
+  if (sel !== undefined) ex.sel = sel;
+  await loadTrees();
+}
+async function loadTrees() {
+  ex.A = $("rootA").value; ex.B = $("rootB").value;
+  const [ta, tb] = await Promise.all([ex.A ? api("/api/tree?root=" + encodeURIComponent(ex.A)) : [],
+                                      ex.B ? api("/api/tree?root=" + encodeURIComponent(ex.B)) : []]);
+  ex.treeA = ta; ex.treeB = tb;
+  renderTrees();
+  if (ex.sel) preview(ex.sel);
+}
+$("rootA").onchange = loadTrees; $("rootB").onchange = loadTrees;
+
+function status(p, mine, other, myLabel, otherLabel) {
+  const a = mine[p], b = other[p];
+  const store = isStore(myLabel) || isStore(otherLabel);
+  if (!a) return isStore(myLabel) ? ["notstored", "not stored"] : ["miss", "missing"];
+  if (!b) {
+    if (isStore(otherLabel)) return ["notstored", "not stored there"];
+    if (isStore(myLabel)) return ["stored", "stored"];
+    return ["extra", "only here"];
+  }
+  if (a.type !== b.type) return ["diff", "type differs"];
+  if (store && a.type === "directory") return ["same", ""];
+  const d = [];
+  if (a.type === "file" && a.sha256 !== b.sha256) d.push("content");
+  if (a.type === "symlink" && a.target !== b.target) d.push("target");
+  if (a.mode !== b.mode) d.push("mode");
+  if (a.mtime_ns !== b.mtime_ns && !(store && p === ".")) d.push("mtime");
+  if (d.length) return ["diff", d.join(" + ")];
+  return [isStore(myLabel) && a.type === "file" ? "stored" : "same", isStore(myLabel) && a.type === "file" ? "stored ✓" : "✓"];
+}
+function renderTrees() {
+  const ma = Object.fromEntries(ex.treeA.map(e => [e.path, e])), mbm = Object.fromEntries(ex.treeB.map(e => [e.path, e]));
+  const all = [...new Set([...Object.keys(ma), ...Object.keys(mbm)])].filter(p => p !== ".").sort();
+  const hidden = p => [...ex.collapsed].some(c => p.startsWith(c + "/"));
+  for (const [side, mine, other, ml, ol] of [["A", ma, mbm, ex.A, ex.B], ["B", mbm, ma, ex.B, ex.A]]) {
+    $("tree" + side).innerHTML = all.filter(p => !hidden(p)).map(p => {
+      const e = mine[p] || other[p], depth = p.split("/").length - 1, nm = p.split("/").pop();
+      const icon = e.type === "directory" ? (ex.collapsed.has(p) ? "▸ 📁" : "▾ 📁") : e.type === "symlink" ? "🔗" : "📄";
+      const [cls, txt] = status(p, mine, other, ml, ol);
+      return `<div class="node ${mine[p] ? "" : "absent"} ${p === ex.sel ? "sel" : ""}" data-p="${esc(p)}" data-dir="${e.type === "directory"}" style="padding-left:${8 + depth * 16}px">
+        <span>${icon}</span><span class="nm">${esc(nm)}</span>${txt ? `<span class="tag ${cls}">${esc(txt)}</span>` : ""}</div>`;
+    }).join("") || `<div class="mute" style="padding:8px">empty</div>`;
+  }
+  document.querySelectorAll(".node").forEach(n => n.onclick = () => {
+    const p = n.dataset.p;
+    if (n.dataset.dir === "true") { ex.collapsed.has(p) ? ex.collapsed.delete(p) : ex.collapsed.add(p); renderTrees(); }
+    else { ex.sel = p; renderTrees(); preview(p); }
+  });
+}
+async function fetchFile(label, tree, p) {
+  if (!label || !tree.some(e => e.path === p)) return null;
+  return api(`/api/file?root=${encodeURIComponent(label)}&path=${encodeURIComponent(p)}`);
+}
+async function preview(p) {
+  const [fa, fb] = await Promise.all([fetchFile(ex.A, ex.treeA, p), fetchFile(ex.B, ex.treeB, p)]);
+  showFile("A", fa, fb, p, ex.A); showFile("B", fb, fa, p, ex.B);
+}
+function showFile(side, f, o, p, label) {
+  const meta = $("meta" + side), pre = $("pre" + side);
+  if (!f) { meta.innerHTML = `<b>${esc(p)}</b><br><span class="mute">not present in this view</span>`; pre.innerHTML = ""; return; }
+  const when = new Date(Number(BigInt(f.mtime_ns) / 1000000n)).toISOString().replace("T", " ").replace(".000Z", " UTC");
+  let shaLine = "";
+  if (f.sha256) {
+    const m = o && o.sha256 ? (o.sha256 === f.sha256 ? `<span class="ok">✓ same as other side</span>` : `<span class="bad">✗ differs from other side</span>`) : "";
+    shaLine = `<br>SHA-256 <code>${f.sha256}</code> ${m}`;
+  }
+  const editable = label === "Live folder" && f.kind === "text" && !f.truncated;
+  meta.innerHTML = (editable ? `<button class="btn" style="float:right;padding:4px 10px" id="edit${side}">✎ Edit</button>` : "") + `<b>${esc(f.path)}</b> · ${f.kind} · ${f.size} bytes · mode ${f.mode} · mtime ${when}${f.target ? ` · → ${esc(f.target)}` : ""}${shaLine}${f.truncated ? '<br><span class="mute">preview shows the first 64 KB</span>' : ""}`;
+  if (f.kind === "text" && (!o || o.kind === "text")) {
+    const ol = o ? o.text.split("\n") : null;
+    pre.innerHTML = f.text.split("\n").map((l, i) => `<span class="${ol && ol[i] !== l ? "hl" : ""}">${String(i + 1).padStart(4)}  ${esc(l)}</span>`).join("\n");
+  } else if (f.hex !== undefined) {
+    const ox = o && o.hex !== undefined ? o.hex : null, lines = [];
+    for (let i = 0; i < f.hex.length; i += 32) {
+      let hx = "", asc = "";
+      for (let j = i; j < Math.min(i + 32, f.hex.length); j += 2) {
+        const byte = f.hex.substr(j, 2), diff = ox !== null && ox.substr(j, 2) !== byte;
+        const code = parseInt(byte, 16), ch = code >= 32 && code < 127 ? String.fromCharCode(code) : ".";
+        hx += diff ? `<span class="hl">${byte}</span> ` : byte + " ";
+        asc += diff ? `<span class="hl">${esc(ch)}</span>` : esc(ch);
+      }
+      lines.push((i / 2).toString(16).padStart(6, "0") + "  " + hx + " " + asc);
+    }
+    pre.innerHTML = lines.join("\n");
+  } else pre.innerHTML = "";
+  if (editable) $("edit" + side).onclick = () => startEdit(side, f);
+}
+function startEdit(side, f) {
+  const pre = $("pre" + side);
+  pre.innerHTML = `<textarea class="ed" id="ta${side}"></textarea><div class="edbar"><button class="btn" id="save${side}">Save to live folder</button><button class="btn ghost" id="cancel${side}">Cancel</button><span class="mute" id="edmsg${side}">The next backup will scan the live folder and pick up this change.</span></div>`;
+  pre.style.height = "auto";
+  $("ta" + side).value = f.text;
+  $("ta" + side).focus();
+  $("cancel" + side).onclick = () => { pre.style.height = ""; preview(f.path); };
+  $("save" + side).onclick = async () => {
+    try {
+      const r = await fetch(`/api/edit?root=${encodeURIComponent("Live folder")}&path=${encodeURIComponent(f.path)}`,
+        { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ text: $("ta" + side).value }) });
+      const j = await r.json();
+      if (!r.ok) throw new Error(j.error);
+      pre.style.height = "";
+      renderStep(j);
+      await loadTrees();
+    } catch (e) { $("edmsg" + side).textContent = e.message; $("edmsg" + side).className = "bad"; }
+  };
+}
+
+/* ---------- step-through ---------- */
+let stepState = null;
+function renderStep(s) {
+  stepState = s;
+  $("dataset").innerHTML = s.datasets.map(d => `<option ${d === s.dataset ? "selected" : ""}>${esc(d)}</option>`).join("");
+  $("stageinfo").textContent = s.next ? `Stage ${s.stage + 1} of ${s.total}: ${s.next}` : `All ${s.total} stages done`;
+  $("next").disabled = !s.next;
+  $("stagebar").style.width = (100 * s.stage / s.total) + "%";
+  setRoots(s.roots);
+  $("history").innerHTML = s.history.slice().reverse().map(h => {
+    let body = "";
+    if (h.kind === "edit") return `<div class="stage edit"><div class="t">✎ ${esc(h.title)}</div><div class="mute">${h.bytes} bytes saved${h.gen !== null ? ` · will be included in backup gen ${h.gen}` : " · no backups left in this walk-through"} · <span class="link" data-a="Source V${h.gen ?? 3}" data-b="Live folder" data-sel="${esc(h.path)}">compare with the original</span></div></div>`;
+    if (h.kind === "advance") body = `<div class="mute">${esc(h.items[0].text)} <span class="link" data-a="Source V${h.gen}" data-b="Live folder">compare</span></div>`;
+    else if (h.kind === "backup") body = `<table><tr><th>strategy</th><th class="num">files copied</th><th class="num">MB copied</th><th class="num">deletions recorded</th><th class="num">seconds</th><th>detected (vs previous)</th><th></th></tr>` +
+      h.items.map(i => `<tr><td>${i.strategy}</td><td class="num">${i.files}</td><td class="num">${mb(i.bytes)}</td><td class="num">${i.deletions}</td><td class="num">${fmt(i.seconds)}</td>
+        <td>${Object.entries(i.detection).filter(([, n]) => n).map(([k, n]) => `<span class="pill">${k} ${n}</span>`).join("") || '<span class="mute">—</span>'}</td>
+        <td><span class="link" data-a="Source V${h.gen}" data-b="${i.strategy} backup gen${h.gen} (stored files)">view stored files</span></td></tr>`).join("") + `</table>`;
+    else body = `<table><tr><th>strategy</th><th>chain used</th><th class="num">files copied</th><th class="num">MB copied</th><th class="num">seconds</th><th>SHA-256 verification vs live folder as backed up at gen ${h.gen}</th><th></th></tr>` +
+      h.items.map(i => `<tr><td>${i.strategy}</td><td>gen ${i.chain.join(" → ")}</td><td class="num">${i.files}</td><td class="num">${mb(i.bytes)}</td><td class="num">${fmt(i.seconds)}</td>
+        <td>${i.verify ? '<span class="ok">✓ identical</span>' : `<span class="bad">✗ ${esc(JSON.stringify(i.counts))}</span>`}${i.edited && i.edited.length ? ` <span class="pill">includes your edit</span>` : ""}</td>
+        <td><span class="link" data-a="Live as backed up at gen${h.gen}" data-b="${i.strategy} restored gen${h.gen}">compare</span>${i.edited && i.edited.length ? ` · <span class="link" data-a="Source V${h.gen}" data-b="${i.strategy} restored gen${h.gen}" data-sel="${esc(i.edited[0])}">vs original V${h.gen}</span>` : ""}</td></tr>`).join("") + `</table>`;
+    return `<div class="stage"><div class="t">${h.n}. ${esc(h.title)}</div>${body}</div>`;
+  }).join("") || `<p class="mute">Press <b>Next stage</b> to walk through four versions of the data: each version is backed up by all three strategies, then every generation is restored and verified. Use the explorer below to look inside at any point. After any "Advance" stage you can open a text file in the <b>Live folder</b> view and press <b>✎ Edit</b>: the next backup picks up your change.</p>`;
+  document.querySelectorAll("#history .link").forEach(l => l.onclick = () => view(l.dataset.a, l.dataset.b, l.dataset.sel || undefined));
+}
+async function stepCall(path) {
+  $("steperr").textContent = ""; $("next").disabled = $("reset").disabled = true;
+  try {
+    const s = await api(path, "POST");
+    renderStep(s);
+    const h = s.history[s.history.length - 1];
+    if (h) {
+      const b = h.kind === "advance" ? "Live folder" : h.kind === "backup" ? `incremental backup gen${h.gen} (stored files)` : `incremental restored gen${h.gen}`;
+      const a = h.kind === "restore" ? `Live as backed up at gen${h.gen}` : `Source V${h.gen}`;
+      const edits = s.history.filter(x => x.kind === "edit" && x.gen === h.gen);
+      await view(a, b, h.kind !== "advance" && edits.length ? edits[edits.length - 1].path : undefined);
+    } else await view("Source V0", "Source V1");
+  } catch (e) { $("steperr").textContent = e.message; }
+  $("reset").disabled = false; $("next").disabled = !(stepState && stepState.next);
+}
+$("next").onclick = () => stepCall("/api/next");
+$("reset").onclick = () => stepCall("/api/reset?dataset=" + encodeURIComponent($("dataset").value));
+
+/* ---------- jobs ---------- */
+async function runJob(kind, bar, err, total, onDone) {
+  $(err).textContent = "";
+  try { await api("/api/job?kind=" + kind, "POST"); } catch (e) { $(err).textContent = e.message; return; }
+  const btn = kind === "autorun" ? $("autorun") : $("failrun");
+  btn.disabled = true;
+  const tick = async () => {
+    const j = await api("/api/job");
+    const n = j.log.filter(l => l.step === "backup" || l.step === "restore").length;
+    $(bar).style.width = Math.min(100, 100 * n / total) + "%";
+    onDone(j);
+    if (j.status === "running") return setTimeout(tick, 600);
+    btn.disabled = false;
+    const ab = j.log.find(l => l.step === "abort");
+    if (ab || j.exit) $(err).textContent = ab ? ab.error : "exit " + j.exit;
+  };
+  tick();
+}
+$("autorun").onclick = () => runJob("autorun", "autobar", "autoerr", 24, j => {
+  const head = `<tr><th>#</th><th>op</th><th>gen</th><th>strategy</th><th class="num">order</th><th class="num">scan s</th><th class="num">transfer s</th><th class="num">total s</th><th class="num">files</th><th class="num">MB copied</th><th class="num">repo+manifests MB</th><th>verified</th></tr>`;
+  if (j.rows && j.rows.length) {
+    $("autotable").innerHTML = head + j.rows.map(r => `<tr><td>${r.seq}</td><td>${r.op}</td><td>${r.gen}</td><td>${r.strategy}</td><td class="num">${r.order_pos}</td>
+      <td class="num">${fmt(r.scan_seconds, 3)}</td><td class="num">${fmt(r.transfer_seconds, 3)}</td><td class="num">${fmt(r.total_seconds, 3)}</td><td class="num">${r.file_count_copied}</td>
+      <td class="num">${mb(+r.bytes_copied)}</td><td class="num">${r.repo_bytes_apparent ? mb(+r.repo_bytes_apparent + +r.manifests_bytes_apparent) : ""}</td>
+      <td>${r.op === "restore" ? (r.verify_pass === "True" ? '<span class="ok">✓</span>' : '<span class="bad">✗</span>') : ""}</td></tr>`).join("");
+  } else {
+    $("autotable").innerHTML = head + j.log.filter(l => l.step === "backup" || l.step === "restore").map((l, i) =>
+      `<tr><td>${i + 1}</td><td>${l.step}</td><td>${l.gen}</td><td>${l.strategy}</td><td></td><td class="num">${fmt(l.scan, 3)}</td><td class="num">${fmt(l.transfer, 3)}</td><td class="num">${fmt(l.scan + l.transfer, 3)}</td><td></td><td class="num">${l.bytes_copied !== undefined ? mb(l.bytes_copied) : ""}</td><td></td><td>${l.step === "restore" ? "…" : ""}</td></tr>`).join("");
+  }
+});
+
+function failGrid(rows, el, clickable) {
+  const datasets = [...new Set(rows.map(r => r.dataset))];
+  el.innerHTML = datasets.map(d => `<h2>${esc(d)}</h2><table class="grid" style="width:auto"><tr><th>scenario</th><th>strategy</th>${[0, 1, 2, 3].map(g => `<th style="text-align:center">gen ${g}</th>`).join("")}</tr>` +
+    ["F0", "F1", "F2", "F3", "F4"].flatMap(sc => STRATS.map(s => {
+      const cells = [0, 1, 2, 3].map(g => {
+        const r = rows.find(x => x.dataset === d && x.scenario === sc && x.strategy === s && +x.gen === g);
+        if (!r) return `<td class="cell">·</td>`;
+        const c = r.restore_exit !== "0" ? ["r", "✗"] : r.verify_pass === "True" ? ["g", "✓"] : ["a", "⚠"];
+        return `<td class="cell ${c[0]}" title="${esc(r.notes)}" data-sc="${sc}" data-s="${s}" data-g="${g}" data-n="${esc(r.notes)}" data-ok="${r.restore_exit === "0"}">${c[1]}</td>`;
+      }).join("");
+      return `<tr><td>${sc}</td><td>${s}</td>${cells}</tr>`;
+    })).join("") + `</table>`).join("");
+  if (!clickable) return;
+  el.querySelectorAll("td.cell[data-sc]").forEach(c => c.onclick = () => {
+    const { sc, s, g } = c.dataset, m = /failing: ([^;,]+)/.exec(c.dataset.n);
+    const src = ex.roots[`Source V${g}`] && stepState.dataset === "fixture" ? `Source V${g}` : `fixture Source V${g}`;
+    let b = `${sc} ${s} restored gen${g}`;
+    if (c.dataset.ok !== "true") b = `${sc} ${s} backup gen${g} (stored files)`;
+    if (sc === "F3" && +g === 1 && !m) b = `${sc} ${s} backup gen1 (stored files)`;
+    view(src, b, m ? m[1].trim() : ex.sel);
+    $("explorer-card").scrollIntoView({ behavior: "smooth" });
+  });
+}
+$("failrun").onclick = () => runJob("failures", "failbar", "failerr", 60, async j => {
+  if (j.status === "done" && j.rows.length) {
+    failGrid(j.rows, $("failgrid"), true);
+    setRoots(await api("/api/roots"));
+  }
+});
+
+/* ---------- recorded ---------- */
+async function loadRecorded() {
+  const r = await api("/api/recorded");
+  const el = $("recorded");
+  if (!r.available) { el.innerHTML = `<p class="mute">No recorded results found. Start the server with <code>--recorded /path/to/results</code>.</p>`; return; }
+  let html = `<h2>Measured on the Azure VM — 5 repetitions, cold cache, every restore SHA-256 verified</h2>
+    <p><b>${r.rows}</b> timed operations · restores verified <b class="ok">${r.restores_verified} / ${r.restores}</b> · <span class="mute">${esc(r.path)}</span></p>`;
+  for (const [d, by] of Object.entries(r.table).sort()) {
+    const gens = Object.keys(by.full.backup).map(Number).sort();
+    html += `<h2 style="margin-top:16px">${esc(d)}</h2><table><tr><th>strategy</th>${gens.map(g => `<th class="num">backup g${g} s</th>`).join("")}${gens.map(g => `<th class="num">restore g${g} s</th>`).join("")}<th class="num">storage after g${gens[gens.length - 1]} (MB)</th></tr>` +
+      STRATS.map(s => `<tr><td>${s}</td>${gens.map(g => `<td class="num">${fmt(by[s].backup[g].mean)} <span class="mute">±${fmt(by[s].backup[g].sd)}</span></td>`).join("")}${gens.map(g => `<td class="num">${fmt(by[s].restore[g].mean)} <span class="mute">±${fmt(by[s].restore[g].sd)}</span></td>`).join("")}<td class="num">${fmt(by[s].size_mb[gens[gens.length - 1]], 1)}</td></tr>`).join("") + `</table>`;
+  }
+  if (r.failures.length) html += `<h2 style="margin-top:20px">Failure tests (recorded)</h2><p class="legend"><span class="ok">✓ verified</span><span class="bad">✗ refused</span><span class="warn">⚠ exit 0 but SHA-256 failed</span></p><div id="recfail"></div>`;
+  el.innerHTML = html;
+  if (r.failures.length) failGrid(r.failures, $("recfail"), false);
+}
+
+api("/api/state").then(async s => { renderStep(s); await view("Source V0", "Source V1"); });
+</script>
+</body>
+</html>

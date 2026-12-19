@@ -102,7 +102,8 @@ class Failures:
                     self.progress["completed"][key] = {"run_id": self.run_id,
                                                        "ts_end": iso(utc()), "rows": len(rows)}
                     write_json(self.progress, self.progress_path)
-                    remove(os.path.join(self.base, d, sc))
+                    if not self.cfg.get("keep_work"):
+                        remove(os.path.join(self.base, d, sc))
                     log(step="scenario_done", unit=key, rows=len(rows))
         except Abort as e:
             log(step="abort", error=str(e))
@@ -184,7 +185,8 @@ class Failures:
                 else:
                     msg = r.stderr.strip().splitlines()[-1] if r.stderr.strip() else ""
                     row["notes"] = "; ".join(filter(None, [row["notes"], msg]))
-                remove(target)
+                if not self.cfg.get("keep_work"):
+                    remove(target)
                 rows.append(row)
                 log(step="restore", dataset=dataset, scenario=scenario, strategy=s, gen=k,
                     exit=r.returncode, verify_pass=row["verify_pass"])
